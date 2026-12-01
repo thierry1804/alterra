@@ -214,26 +214,25 @@ teamsRouter.get(
         orderBy: [{ name: "asc" }],
       });
 
-      const data = await Promise.all(
-        teams.map(async (team) => {
-          const chef = team.chefId
-            ? await prisma.user.findFirst({
-                where: { id: team.chefId, deletedAt: null },
-                select: { id: true, firstName: true, lastName: true, email: true },
-              })
-            : null;
-          return {
-            id: team.id,
-            siteId: team.siteId,
-            name: team.name,
-            chefId: team.chefId,
-            active: team.active,
-            createdAt: team.createdAt,
-            chef,
-            memberCount: team._count.workers,
-          };
-        }),
-      );
+      const chefIds = [...new Set(teams.flatMap((team) => (team.chefId ? [team.chefId] : [])))];
+      const chefs = chefIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: chefIds }, deletedAt: null },
+            select: { id: true, firstName: true, lastName: true, email: true },
+          })
+        : [];
+      const chefById = new Map(chefs.map((chef) => [chef.id, chef]));
+
+      const data = teams.map((team) => ({
+        id: team.id,
+        siteId: team.siteId,
+        name: team.name,
+        chefId: team.chefId,
+        active: team.active,
+        createdAt: team.createdAt,
+        chef: team.chefId ? (chefById.get(team.chefId) ?? null) : null,
+        memberCount: team._count.workers,
+      }));
 
       res.json({ data });
     } catch (err) {

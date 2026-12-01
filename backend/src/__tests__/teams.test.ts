@@ -112,12 +112,14 @@ describe("teams routes", () => {
         _count: { workers: 1 },
       },
     ] as never);
-    vi.mocked(prisma.user.findFirst).mockResolvedValue({
-      id: MOCK_CDE_ID,
-      firstName: "Chef",
-      lastName: "Equipe",
-      email: "cde@alterra.test",
-    } as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([
+      {
+        id: MOCK_CDE_ID,
+        firstName: "Chef",
+        lastName: "Equipe",
+        email: "cde@alterra.test",
+      },
+    ] as never);
 
     const app = createApp();
     const res = await request(app)
@@ -127,6 +129,103 @@ describe("teams routes", () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(1);
     expect(res.body.data[0].memberCount).toBe(1);
+  });
+
+  it("GET /teams resolves the chef of each team, null when absent or deleted", async () => {
+    const CHEF_OK = "00000000-0000-4000-8000-0000000000a1";
+    const CHEF_DELETED = "00000000-0000-4000-8000-0000000000a2";
+    const createdAt = new Date("2026-01-01T00:00:00.000Z");
+    const team = (id: string, name: string, chefId: string | null, workers: number) => ({
+      id,
+      siteId: MOCK_SITE_ID,
+      name,
+      chefId,
+      active: true,
+      createdAt,
+      _count: { workers },
+    });
+    vi.mocked(prisma.team.findMany).mockResolvedValue([
+      team("00000000-0000-4000-8000-0000000000b1", "A", CHEF_OK, 3),
+      team("00000000-0000-4000-8000-0000000000b2", "B", null, 0),
+      team("00000000-0000-4000-8000-0000000000b3", "C", CHEF_DELETED, 1),
+    ] as never);
+    vi.mocked(prisma.user.findFirst).mockImplementation((async (args: { where: { id: string } }) =>
+      args.where.id === CHEF_OK
+        ? { id: CHEF_OK, firstName: "Ana", lastName: "Rakoto", email: "ana@alterra.test" }
+        : null) as never);
+    vi.mocked(prisma.user.findMany).mockImplementation((async (args: {
+      where: { id: { in: string[] } };
+    }) =>
+      args.where.id.in.includes(CHEF_OK)
+        ? [{ id: CHEF_OK, firstName: "Ana", lastName: "Rakoto", email: "ana@alterra.test" }]
+        : []) as never);
+
+    const res = await request(createApp())
+      .get("/api/v1/teams")
+      .set("Authorization", `Bearer ${cdsToken()}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([
+      {
+        id: "00000000-0000-4000-8000-0000000000b1",
+        siteId: MOCK_SITE_ID,
+        name: "A",
+        chefId: CHEF_OK,
+        active: true,
+        createdAt: createdAt.toISOString(),
+        chef: { id: CHEF_OK, firstName: "Ana", lastName: "Rakoto", email: "ana@alterra.test" },
+        memberCount: 3,
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000b2",
+        siteId: MOCK_SITE_ID,
+        name: "B",
+        chefId: null,
+        active: true,
+        createdAt: createdAt.toISOString(),
+        chef: null,
+        memberCount: 0,
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000b3",
+        siteId: MOCK_SITE_ID,
+        name: "C",
+        chefId: CHEF_DELETED,
+        active: true,
+        createdAt: createdAt.toISOString(),
+        chef: null,
+        memberCount: 1,
+      },
+    ]);
+  });
+
+  it("GET /teams loads all chefs in a single query", async () => {
+    const createdAt = new Date("2026-01-01T00:00:00.000Z");
+    const teams = Array.from({ length: 5 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-0000000001${i}0`,
+      siteId: MOCK_SITE_ID,
+      name: `T${i}`,
+      chefId: `00000000-0000-4000-8000-0000000002${i}0`,
+      active: true,
+      createdAt,
+      _count: { workers: 0 },
+    }));
+    vi.mocked(prisma.team.findMany).mockResolvedValue(teams as never);
+    vi.mocked(prisma.user.findFirst).mockResolvedValue(null as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([] as never);
+
+    const res = await request(createApp())
+      .get("/api/v1/teams")
+      .set("Authorization", `Bearer ${cdsToken()}`);
+
+    expect(res.status).toBe(200);
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: teams.map((team) => team.chefId) }, deletedAt: null },
+      }),
+    );
   });
 
   it("POST /teams creates team for CDS", async () => {

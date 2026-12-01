@@ -33,7 +33,7 @@ export function getBridgeLicenseProvider(
 ): BridgeLicenseProvider {
   const name = (env.BIOMETRIC_BRIDGE_PROVIDER ?? "MOCK").toUpperCase();
   if (name === "MOCK") {
-    if (env.NODE_ENV === "production") {
+    if (env.NODE_ENV === "production" && env.BIOMETRIC_ALLOW_MOCK !== "true") {
       throw new ApiError(
         503,
         "BIOMETRIC_PROVIDER_NOT_CONFIGURED",

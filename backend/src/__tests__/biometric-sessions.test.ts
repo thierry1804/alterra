@@ -325,6 +325,35 @@ describe("bridge license provider selection", () => {
   });
 });
 
+describe("bridge license provider on a test server in production mode", () => {
+  it("accepts the mock only with BIOMETRIC_ALLOW_MOCK set to exactly true", () => {
+    expect(
+      getBridgeLicenseProvider({
+        NODE_ENV: "production",
+        BIOMETRIC_ALLOW_MOCK: "true",
+      } as NodeJS.ProcessEnv),
+    ).toBeInstanceOf(MockBridgeLicenseProvider);
+    for (const value of ["false", "1", "yes", "TRUE", ""]) {
+      expect(() =>
+        getBridgeLicenseProvider({
+          NODE_ENV: "production",
+          BIOMETRIC_ALLOW_MOCK: value,
+        } as NodeJS.ProcessEnv),
+      ).toThrow();
+    }
+  });
+
+  it("does not let the opt-in enable a provider that is not implemented", () => {
+    expect(() =>
+      getBridgeLicenseProvider({
+        NODE_ENV: "production",
+        BIOMETRIC_ALLOW_MOCK: "true",
+        BIOMETRIC_BRIDGE_PROVIDER: "TELMA",
+      } as NodeJS.ProcessEnv),
+    ).toThrow();
+  });
+});
+
 describe("biometric session routes", () => {
   const adminHeader = () =>
     `Bearer ${signAccessToken({ sub: USER_ID, roleId: SYSTEM_ROLE_IDS.ADMIN, siteId: null, teamId: null })}`;
