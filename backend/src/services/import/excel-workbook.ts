@@ -1,8 +1,16 @@
 import ExcelJS from "exceljs";
+import { ApiError } from "../../middleware/error-handler.js";
 
-/** Load xlsx bytes — exceljs Buffer types differ from Node 22 @types/node. */
 export async function loadXlsxWorkbook(buffer: Buffer): Promise<ExcelJS.Workbook> {
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer as never);
+  try {
+    await workbook.xlsx.load(buffer as never);
+  } catch {
+    throw new ApiError(
+      422,
+      "INVALID_XLSX",
+      "Le fichier n'est pas un classeur Excel (.xlsx) valide",
+    );
+  }
   return workbook;
 }

@@ -422,6 +422,26 @@ describe("referentials module", () => {
     expect(res.body.suggestedMapping.siteShortCode).toBeTruthy();
   });
 
+  it("POST /workers/import and /workers/import/columns answer 422 when the file is not a valid xlsx", async () => {
+    const notAnXlsx = Buffer.from("ceci n'est pas un classeur Excel").toString("base64");
+    const app = createApp();
+
+    const preview = await request(app)
+      .post("/api/v1/workers/import?dryRun=true")
+      .set("Authorization", adminAuthHeader())
+      .send({ contentBase64: notAnXlsx });
+    const columns = await request(app)
+      .post("/api/v1/workers/import/columns")
+      .set("Authorization", adminAuthHeader())
+      .send({ contentBase64: notAnXlsx, hasHeaderRow: true, referenceRowNumber: 1 });
+
+    for (const res of [preview, columns]) {
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe("INVALID_XLSX");
+      expect(res.body.message).toBe("Le fichier n'est pas un classeur Excel (.xlsx) valide");
+    }
+  });
+
   it("POST /workers/import?dryRun=false imports valid rows and reports skippedErrors", async () => {
     vi.mocked(prisma.site.findMany).mockResolvedValue([
       { id: MOCK_SITE_ID, shortCode: "MNK" },
