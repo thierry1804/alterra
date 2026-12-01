@@ -9,6 +9,11 @@ import {
   rowValues,
   type ImportRowError,
 } from "./excel-utils.js";
+import {
+  detectFileDuplicates,
+  nextFallbackMatriculeNumber,
+  parseStatus,
+} from "./worker-import-shared.js";
 
 export interface ValidInitialWorkerRow {
   row: number;
@@ -36,82 +41,6 @@ const REQUIRED_HEADERS = [
   "siteShortCode",
   "hiredAt",
 ] as const;
-
-function parseStatus(raw: string): WorkerStatus | null {
-  const upper = raw.toUpperCase();
-  if (upper in WorkerStatus) return upper as WorkerStatus;
-  return null;
-}
-
-async function nextFallbackMatriculeNumber(
-  siteCode: string,
-  counters: Map<string, number>,
-): Promise<number> {
-  if (!counters.has(siteCode)) {
-    const prefix = `MOC-${siteCode}-`;
-    const site = await prisma.site.findFirst({
-      where: { shortCode: siteCode },
-      select: { id: true },
-    });
-    const siteWorkers = site
-      ? await prisma.worker.findMany({
-          where: { siteId: site.id, deletedAt: null, matricule: { startsWith: prefix } },
-          select: { matricule: true },
-        })
-      : [];
-    const maxSeq = siteWorkers.reduce((max, w) => {
-      const seq = Number(w.matricule.slice(prefix.length));
-      return Number.isFinite(seq) ? Math.max(max, seq) : max;
-    }, 0);
-    counters.set(siteCode, maxSeq);
-  }
-  const next = counters.get(siteCode)! + 1;
-  counters.set(siteCode, next);
-  return next;
-}
-
-function detectFileDuplicates(rows: ValidInitialWorkerRow[]): ImportRowError[] {
-  const errors: ImportRowError[] = [];
-  const matriculeRows = new Map<string, number[]>();
-  const mvolaRows = new Map<string, number[]>();
-
-  for (const row of rows) {
-    const matriculeKey = row.matricule.toLowerCase();
-    const matriculeList = matriculeRows.get(matriculeKey) ?? [];
-    matriculeList.push(row.row);
-    matriculeRows.set(matriculeKey, matriculeList);
-
-    const mvolaList = mvolaRows.get(row.mvolaNumber) ?? [];
-    mvolaList.push(row.row);
-    mvolaRows.set(row.mvolaNumber, mvolaList);
-  }
-
-  for (const [matricule, rowNumbers] of matriculeRows) {
-    if (rowNumbers.length <= 1) continue;
-    for (const row of rowNumbers) {
-      errors.push({
-        row,
-        field: "matricule",
-        message: `Matricule dupliqué (${matricule})`,
-        sheet: "workers",
-      });
-    }
-  }
-
-  for (const [mvola, rowNumbers] of mvolaRows) {
-    if (rowNumbers.length <= 1) continue;
-    for (const row of rowNumbers) {
-      errors.push({
-        row,
-        field: "mvolaNumber",
-        message: `Numéro MVola dupliqué (${mvola})`,
-        sheet: "workers",
-      });
-    }
-  }
-
-  return errors;
-}
 
 async function validateRowsAgainstDb(
   rows: ValidInitialWorkerRow[],
@@ -305,7 +234,13 @@ export async function parseInitialWorkersWorkbook(
     });
   }
 
-  errors.push(...detectFileDuplicates(valid));
+  errors.push(
+    ...detectFileDuplicates(valid, {
+      matriculeMessage: (matricule) => `Matricule dupliqué (${matricule})`,
+      mvolaMessage: (mvola) => `Numéro MVola dupliqué (${mvola})`,
+      sheet: "workers",
+    }),
+  );
 
   const rowsWithoutFileDupes = valid.filter(
     (row) =>

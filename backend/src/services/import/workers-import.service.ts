@@ -3,11 +3,19 @@ import type ExcelJS from "exceljs";
 import { prisma } from "../../lib/prisma.js";
 import { loadXlsxWorkbook } from "./excel-workbook.js";
 import {
+  cellText,
   columnLetterToIndex,
   detectColumns,
+  normalizeHeader,
   parseOptionalIntField,
   type DetectedColumn,
+  type ImportRowError,
 } from "./excel-utils.js";
+import {
+  detectFileDuplicates,
+  nextFallbackMatriculeNumber,
+  parseStatus,
+} from "./worker-import-shared.js";
 import {
   WORKER_IMPORT_FIELDS,
   WORKER_IMPORT_REQUIRED_FIELDS,
@@ -16,12 +24,6 @@ import {
 } from "./worker-import-fields.js";
 import { suggestColumnMapping } from "./suggest-column-mapping.js";
 import { isValidMvolaNumber } from "../payments/mvola-description.js";
-
-export interface ImportRowError {
-  row: number;
-  field: string;
-  message: string;
-}
 
 export interface ParseWorkersOptions {
   hasHeaderRow?: boolean;
@@ -60,25 +62,6 @@ const REQUIRED_HEADERS = [
   "hiredAt",
 ] as const;
 
-function cellText(value: ExcelJS.CellValue): string {
-  if (value == null) return "";
-  if (typeof value === "object" && "text" in value && typeof value.text === "string") {
-    return value.text.trim();
-  }
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return String(value).trim();
-}
-
-function normalizeHeader(value: string): string {
-  return value.trim().replace(/\s+/g, "");
-}
-
-function parseStatus(raw: string): WorkerStatus | null {
-  const upper = raw.toUpperCase();
-  if (upper in WorkerStatus) return upper as WorkerStatus;
-  return null;
-}
-
 function parseSexe(raw: string): Sexe | null {
   const normalized = raw
     .normalize("NFD")
@@ -102,76 +85,8 @@ function parseHiredAt(raw: string, row: number, errors: ImportRowError[]): Date 
   return parsed;
 }
 
-async function nextFallbackMatriculeNumber(
-  siteCode: string,
-  counters: Map<string, number>,
-): Promise<number> {
-  if (!counters.has(siteCode)) {
-    const prefix = `MOC-${siteCode}-`;
-    const site = await prisma.site.findFirst({
-      where: { shortCode: siteCode },
-      select: { id: true },
-    });
-    const siteWorkers = site
-      ? await prisma.worker.findMany({
-          where: { siteId: site.id, deletedAt: null, matricule: { startsWith: prefix } },
-          select: { matricule: true },
-        })
-      : [];
-    const maxSeq = siteWorkers.reduce((max, w) => {
-      const seq = Number(w.matricule.slice(prefix.length));
-      return Number.isFinite(seq) ? Math.max(max, seq) : max;
-    }, 0);
-    counters.set(siteCode, maxSeq);
-  }
-  const next = counters.get(siteCode)! + 1;
-  counters.set(siteCode, next);
-  return next;
-}
-
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
-
-function detectFileDuplicates(rows: ValidImportRow[]): ImportRowError[] {
-  const errors: ImportRowError[] = [];
-  const matriculeRows = new Map<string, number[]>();
-  const mvolaRows = new Map<string, number[]>();
-
-  for (const row of rows) {
-    const matriculeKey = row.matricule.toLowerCase();
-    const matriculeList = matriculeRows.get(matriculeKey) ?? [];
-    matriculeList.push(row.row);
-    matriculeRows.set(matriculeKey, matriculeList);
-
-    const mvolaList = mvolaRows.get(row.mvolaNumber) ?? [];
-    mvolaList.push(row.row);
-    mvolaRows.set(row.mvolaNumber, mvolaList);
-  }
-
-  for (const [matricule, rowNumbers] of matriculeRows) {
-    if (rowNumbers.length <= 1) continue;
-    for (const row of rowNumbers) {
-      errors.push({
-        row,
-        field: "matricule",
-        message: `Matricule dupliqué dans le fichier (${matricule})`,
-      });
-    }
-  }
-
-  for (const [mvola, rowNumbers] of mvolaRows) {
-    if (rowNumbers.length <= 1) continue;
-    for (const row of rowNumbers) {
-      errors.push({
-        row,
-        field: "mvolaNumber",
-        message: `Numéro MVola dupliqué dans le fichier (${mvola})`,
-      });
-    }
-  }
-
-  return errors;
 }
 
 async function validateRowsAgainstDb(rows: ValidImportRow[]): Promise<ImportRowError[]> {
@@ -419,7 +334,12 @@ export async function parseWorkersWorkbook(
     errors.push(...(await resolveSiteShortCodes(valid)));
   }
 
-  errors.push(...detectFileDuplicates(valid));
+  errors.push(
+    ...detectFileDuplicates(valid, {
+      matriculeMessage: (matricule) => `Matricule dupliqué dans le fichier (${matricule})`,
+      mvolaMessage: (mvola) => `Numéro MVola dupliqué dans le fichier (${mvola})`,
+    }),
+  );
 
   const rowsWithoutFileDupes = valid.filter(
     (row) =>
