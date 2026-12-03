@@ -1,9 +1,16 @@
 import axios, { isAxiosError, type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { clearPersistedSession, getMemoryAccessToken, updatePersistedAccessToken } from "./session";
 
+/** Sans réponse au bout de ce délai, la requête échoue comme une coupure réseau (repli sur copie). */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
+/** Envois lourds (photos, lots de synchronisation) : un téléphone en 3G a besoin de plus de temps. */
+export const LONG_REQUEST_TIMEOUT_MS = 90_000;
+
 export const api = axios.create({
   baseURL: "/api/v1",
   withCredentials: true,
+  timeout: REQUEST_TIMEOUT_MS,
 });
 
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean };

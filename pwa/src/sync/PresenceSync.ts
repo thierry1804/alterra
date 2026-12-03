@@ -1,4 +1,4 @@
-import { api } from "../lib/api";
+import { api, LONG_REQUEST_TIMEOUT_MS } from "../lib/api";
 import { db, type BadgeRecord } from "../db/db";
 import { normalizeTagId } from "../lib/nfc";
 
@@ -57,17 +57,21 @@ export async function syncPresenceLogs(): Promise<PresenceSyncRunResult> {
 
   for (let index = 0; index < pending.length; index += 100) {
     const chunk = pending.slice(index, index + 100);
-    const { data } = await api.post<{ results: PresenceSyncResult[] }>("/presence/sync", {
-      batch: chunk.map((log) => ({
-        clientUuid: log.clientUuid,
-        workerId: log.workerId!,
-        date: log.date,
-        arrivalTime: log.arrivalTime,
-        badgeNfcTagId: log.nfcTagId,
-        source: log.source,
-        createdByClientAt: log.arrivalTime,
-      })),
-    });
+    const { data } = await api.post<{ results: PresenceSyncResult[] }>(
+      "/presence/sync",
+      {
+        batch: chunk.map((log) => ({
+          clientUuid: log.clientUuid,
+          workerId: log.workerId!,
+          date: log.date,
+          arrivalTime: log.arrivalTime,
+          badgeNfcTagId: log.nfcTagId,
+          source: log.source,
+          createdByClientAt: log.arrivalTime,
+        })),
+      },
+      { timeout: LONG_REQUEST_TIMEOUT_MS },
+    );
 
     const resultByUuid = new Map(data.results.map((result) => [result.clientUuid, result]));
 

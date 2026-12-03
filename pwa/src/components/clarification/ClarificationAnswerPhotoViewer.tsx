@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, LONG_REQUEST_TIMEOUT_MS } from "../../lib/api";
 
 interface ClarificationAnswerPhotoViewerProps {
   clarificationId: string;
@@ -19,7 +19,10 @@ export default function ClarificationAnswerPhotoViewer({
     let objectUrl: string | null = null;
     let cancelled = false;
     api
-      .get(`/clarification-requests/${clarificationId}/photo`, { responseType: "blob" })
+      .get(`/clarification-requests/${clarificationId}/photo`, {
+        responseType: "blob",
+        timeout: LONG_REQUEST_TIMEOUT_MS,
+      })
       .then((res) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(res.data as Blob);

@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, LONG_REQUEST_TIMEOUT_MS } from "./api";
 import { db } from "../db/db";
 import { uuidv7 } from "./uuid";
 
@@ -28,7 +28,9 @@ export async function submitBiometricCheck(input: {
   photoBase64?: string;
   referenceDate?: string;
 }): Promise<BiometricCheckResult> {
-  const response = await api.post<BiometricCheckResult>("/biometric/check", input);
+  const response = await api.post<BiometricCheckResult>("/biometric/check", input, {
+    timeout: LONG_REQUEST_TIMEOUT_MS,
+  });
   return response.data;
 }
 
@@ -40,7 +42,9 @@ export async function submitBiometricCheckOffline(input: {
   referenceDate?: string;
   performedAt: string;
 }): Promise<BiometricCheckResult> {
-  const response = await api.post<BiometricCheckResult>("/biometric/check-offline", input);
+  const response = await api.post<BiometricCheckResult>("/biometric/check-offline", input, {
+    timeout: LONG_REQUEST_TIMEOUT_MS,
+  });
   return response.data;
 }
 

@@ -7,7 +7,7 @@ vi.mock("./session", () => ({
   clearPersistedSession: vi.fn(),
 }));
 
-import { api } from "./api";
+import { LONG_REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS, api } from "./api";
 import { isNetworkError } from "./offline-cache";
 
 function rejectWith(config: InternalAxiosRequestConfig, status?: number): Promise<never> {
@@ -41,5 +41,37 @@ describe("api refresh interceptor", () => {
 
     expect(isNetworkError(error)).toBe(false);
     expect((error as AxiosError).response?.status).toBe(401);
+  });
+});
+
+describe("api timeouts", () => {
+  beforeEach(() => {
+    api.defaults.adapter = undefined;
+  });
+
+  it("applies a default timeout and keeps uploads longer", () => {
+    expect(api.defaults.timeout).toBe(REQUEST_TIMEOUT_MS);
+    expect(LONG_REQUEST_TIMEOUT_MS).toBeGreaterThan(REQUEST_TIMEOUT_MS);
+  });
+
+  it("treats a timed-out request as a network error so the offline copy is used", async () => {
+    api.defaults.adapter = (config) =>
+      Promise.reject(new AxiosError("timeout of 20000ms exceeded", "ECONNABORTED", config));
+
+    const error = await api.get("/pointages").catch((err: unknown) => err);
+
+    expect(isNetworkError(error)).toBe(true);
+  });
+
+  it("passes a per-request timeout through to the adapter", async () => {
+    let seen: number | undefined;
+    api.defaults.adapter = (config) => {
+      seen = config.timeout;
+      return Promise.resolve({ data: {}, status: 200, statusText: "", headers: {}, config });
+    };
+
+    await api.post("/pointages/photo", new ArrayBuffer(1), { timeout: LONG_REQUEST_TIMEOUT_MS });
+
+    expect(seen).toBe(LONG_REQUEST_TIMEOUT_MS);
   });
 });

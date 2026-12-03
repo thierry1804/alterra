@@ -86,6 +86,9 @@ export default function ClarificationRequest() {
   const [activitiesMap, setActivitiesMap] = useState<Map<string, ActivitySummary>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Faux tant qu'aucune donnée (réseau ou copie) n'a été reçue : on n'affiche alors aucun état vide.
+  const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -112,6 +115,7 @@ export default function ClarificationRequest() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadError(null);
     try {
       const fetchBundle = async () => {
         const clarifications = await fetchAllClarificationRequests();
@@ -141,6 +145,7 @@ export default function ClarificationRequest() {
         setWorkersMap(new Map(value.workers.map((worker) => [worker.id, worker])));
         setActivitiesMap(new Map(value.activities.map((activity) => [activity.id, activity])));
         setStale(isStale);
+        setLoaded(true);
       };
       const { data, stale: isStale } = await cachedFetch(
         `clarifications:${isCds ? "cds" : "cde"}`,
@@ -149,7 +154,7 @@ export default function ClarificationRequest() {
       );
       apply(data, isStale);
     } catch (err) {
-      setError(workflowErrorMessage(err, "Chargement des demandes échoué."));
+      setLoadError(workflowErrorMessage(err, "Chargement des demandes échoué."));
     } finally {
       setLoading(false);
     }
@@ -313,6 +318,14 @@ export default function ClarificationRequest() {
           {error}
         </p>
       )}
+      {loadError && (
+        <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p>{loadError}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadData()}>
+            Réessayer
+          </Button>
+        </div>
+      )}
       {message && (
         <p className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700">
           {message}
@@ -396,7 +409,7 @@ export default function ClarificationRequest() {
         </section>
       )}
 
-      {visibleRequests.length === 0 && queuedCreations.length === 0 && (
+      {loaded && visibleRequests.length === 0 && queuedCreations.length === 0 && (
         <EmptyHint>{isCde ? "Aucune demande ouverte." : "Aucune demande de précisions."}</EmptyHint>
       )}
 

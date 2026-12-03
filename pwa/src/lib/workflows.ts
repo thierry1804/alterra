@@ -1,5 +1,5 @@
 import { isAxiosError } from "axios";
-import { api } from "./api";
+import { api, LONG_REQUEST_TIMEOUT_MS } from "./api";
 
 export type RequestStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type ClarificationStatus = "OPEN" | "ANSWERED" | "CLOSED";
@@ -119,6 +119,7 @@ export async function uploadWorkflowPhoto(
   const arrayBuffer = await blob.arrayBuffer();
   const { data } = await api.post<{ photoKey: string }>(endpoint, arrayBuffer, {
     headers: { "Content-Type": "image/jpeg" },
+    timeout: LONG_REQUEST_TIMEOUT_MS,
   });
   return data.photoKey;
 }

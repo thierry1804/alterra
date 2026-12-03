@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 import { db, setSetting, getSetting, type PointagePending } from "../db/db";
-import { api } from "../lib/api";
+import { api, LONG_REQUEST_TIMEOUT_MS } from "../lib/api";
 import {
   applyPointageSyncResults,
   recoverStuckSyncingPointages,
@@ -258,9 +258,13 @@ export async function syncNow(options?: { force?: boolean }): Promise<SyncRunRes
         await markQueueProcessing(clientUuids);
 
         try {
-          const { data } = await api.post<{ results: PointageSyncResult[] }>("/pointages/sync", {
-            batch: chunk.map(toSyncPayload),
-          });
+          const { data } = await api.post<{ results: PointageSyncResult[] }>(
+            "/pointages/sync",
+            {
+              batch: chunk.map(toSyncPayload),
+            },
+            { timeout: LONG_REQUEST_TIMEOUT_MS },
+          );
 
           const batchResult = await applyPointageSyncResults(chunk, data.results);
           totals.synced += batchResult.synced;

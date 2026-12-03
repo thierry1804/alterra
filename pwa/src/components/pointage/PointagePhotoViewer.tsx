@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, LONG_REQUEST_TIMEOUT_MS } from "../../lib/api";
 
 interface PointagePhotoViewerProps {
   pointageId: string;
@@ -18,7 +18,10 @@ export default function PointagePhotoViewer({ pointageId }: PointagePhotoViewerP
     let objectUrl: string | null = null;
     let cancelled = false;
     api
-      .get(`/pointages/${pointageId}/photo`, { responseType: "blob" })
+      .get(`/pointages/${pointageId}/photo`, {
+        responseType: "blob",
+        timeout: LONG_REQUEST_TIMEOUT_MS,
+      })
       .then((res) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(res.data as Blob);
