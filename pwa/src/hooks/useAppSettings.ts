@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { BRANDING_PATHS } from "../lib/branding-assets";
 
 export interface AppSettings {
   appName: string;
@@ -57,10 +58,10 @@ function fetchAppSettings(): Promise<AppSettings> {
   return inFlight;
 }
 
-export const APP_ICON_URL = "/api/v1/app-settings/icon";
-export const LOGIN_BACKGROUND_URL = "/api/v1/app-settings/login-background";
-export const LOGIN_BRANCH_URL = "/api/v1/app-settings/login-branch";
-export const LOGIN_LEAF_URL = "/api/v1/app-settings/login-leaf";
+export const APP_ICON_URL = BRANDING_PATHS.icon;
+export const LOGIN_BACKGROUND_URL = BRANDING_PATHS.loginBackground;
+export const LOGIN_BRANCH_URL = BRANDING_PATHS.loginBranch;
+export const LOGIN_LEAF_URL = BRANDING_PATHS.loginLeaf;
 
 function withCacheBust(url: string, updatedAt: string | null): string {
   return updatedAt ? `${url}?v=${encodeURIComponent(updatedAt)}` : url;
