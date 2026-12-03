@@ -6,6 +6,9 @@ import { LoadingScreen } from "../components/ui/feedback";
 import { IconChevronRight } from "../components/icons";
 import ContextHelp, { GlossaryTerm } from "../components/ui/ContextHelp";
 import PageHeader from "../components/ui/PageHeader";
+import SearchPicker from "../components/ui/SearchPicker";
+import { parcelKeywords, parcelLabel } from "../lib/parcels";
+import { getRecentParcelIds, rememberParcel } from "../lib/recent-parcels";
 import Stepper from "../components/ui/Stepper";
 import StickyAction from "../components/ui/StickyAction";
 import Button from "../components/ui/Button";
@@ -69,6 +72,21 @@ export default function ActivitySelect() {
         ),
     [allParcelles, zoneId],
   );
+  const zoneOptions = useMemo(
+    () => zones.map((zone) => ({ id: zone.id, label: zone.name, keywords: [zone.code ?? ""] })),
+    [zones],
+  );
+  const parcelleOptions = useMemo(
+    () =>
+      zoneParcelles.map((parcelle) => ({
+        id: parcelle.id,
+        label: parcelLabel(parcelle),
+        keywords: parcelKeywords(parcelle),
+      })),
+    [zoneParcelles],
+  );
+  const liveRecentParcelIds = useLiveQuery(() => getRecentParcelIds(), []);
+  const recentParcelIds = liveRecentParcelIds ?? [];
   const [defaultQuantity, setDefaultQuantity] = useState("1");
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -89,6 +107,14 @@ export default function ActivitySelect() {
     }
     void bootstrap();
   }, []);
+
+  // Un site à zone unique : rien à choisir.
+  const onlyZoneId = zones.length === 1 ? zones[0].id : "";
+  useEffect(() => {
+    if (loading || !onlyZoneId || zoneId === onlyZoneId) return;
+    setZoneId(onlyZoneId);
+    setParcelleId("");
+  }, [loading, onlyZoneId, zoneId]);
 
   useEffect(() => {
     async function refreshReferentials() {
@@ -153,6 +179,7 @@ export default function ActivitySelect() {
       date,
       defaultQuantity: quantity,
     });
+    if (parcelleId) await rememberParcel(parcelleId);
     navigate("/batch");
   }
 
@@ -223,52 +250,31 @@ export default function ActivitySelect() {
 
       {siteHasParcelles && (
         <div className="grid grid-cols-1 gap-3">
-          <div className="space-y-1">
-            <label htmlFor="zone-select" className="text-xs font-semibold text-zinc-600">
-              Zone
-            </label>
-            <select
-              id="zone-select"
-              value={zoneId}
-              onChange={(event) => {
-                setError(null);
-                setZoneId(event.target.value);
-                setParcelleId("");
-              }}
-              className="min-h-11 w-full rounded-xl border border-zinc-300 bg-white px-3 text-base"
-            >
-              <option value="">Choisir la zone</option>
-              {zones.map((zone) => (
-                <option key={zone.id} value={zone.id}>
-                  {zone.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="parcelle-select" className="text-xs font-semibold text-zinc-600">
-              Parcelle ou pépinière
-            </label>
-            <select
-              id="parcelle-select"
-              value={parcelleId}
-              disabled={!zoneId}
-              onChange={(event) => {
-                setError(null);
-                setParcelleId(event.target.value);
-              }}
-              className="min-h-11 w-full rounded-xl border border-zinc-300 bg-white px-3 text-base disabled:bg-zinc-50"
-            >
-              <option value="">Choisir la parcelle</option>
-              {zoneParcelles.map((parcelle) => (
-                <option key={parcelle.id} value={parcelle.id}>
-                  {parcelle.kind === "PEPINIERE" ? "Pépinière" : "Parcelle"}{" "}
-                  {parcelle.code ?? parcelle.name}
-                  {parcelle.code ? ` — ${parcelle.name}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SearchPicker
+            label="Zone"
+            placeholder="Choisir la zone"
+            searchPlaceholder="Chercher une zone…"
+            options={zoneOptions}
+            value={zoneId}
+            onChange={(id) => {
+              setError(null);
+              if (id !== zoneId) setParcelleId("");
+              setZoneId(id);
+            }}
+          />
+          <SearchPicker
+            label="Parcelle ou pépinière"
+            placeholder="Choisir la parcelle"
+            searchPlaceholder="Code ou nom…"
+            options={parcelleOptions}
+            value={parcelleId}
+            recentIds={recentParcelIds}
+            disabled={!zoneId}
+            onChange={(id) => {
+              setError(null);
+              setParcelleId(id);
+            }}
+          />
         </div>
       )}
 

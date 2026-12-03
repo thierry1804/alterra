@@ -17,6 +17,9 @@ import PhotoCapture from "../components/pointage/PhotoCapture";
 import Button from "../components/ui/Button";
 import IconButton from "../components/ui/IconButton";
 import PageHeader from "../components/ui/PageHeader";
+import SearchPicker from "../components/ui/SearchPicker";
+import { parcelKeywords, parcelLabel } from "../lib/parcels";
+import { getRecentParcelIds, rememberParcel } from "../lib/recent-parcels";
 import { cn } from "../lib/cn";
 import { LoadingScreen, EmptyHint } from "../components/ui/feedback";
 import { IconSync } from "../components/icons";
@@ -48,10 +51,14 @@ export default function MyPointages() {
       .filter((p) => !user?.siteId || p.siteId === user.siteId)
       .map((p) => ({
         id: p.id,
-        label: `${zoneNames.get(p.zoneId) ?? ""} · ${p.kind === "PEPINIERE" ? "Pépinière" : "Parcelle"} ${p.code ?? p.name}`,
+        label: `${zoneNames.get(p.zoneId) ?? ""} · ${parcelLabel(p)}`,
+        keywords: [...parcelKeywords(p), zoneNames.get(p.zoneId) ?? ""],
       }))
       .sort((a, b) => a.label.localeCompare(b.label, "fr", { numeric: true }));
   }, [liveParcelles, liveZones, user?.siteId]);
+
+  const liveRecentParcelIds = useLiveQuery(() => getRecentParcelIds(), []);
+  const recentParcelIds = liveRecentParcelIds ?? [];
 
   const [pointages, setPointages] = useState<Pointage[]>([]);
   const [workersMap, setWorkersMap] = useState<Map<string, WorkerSummary>>(new Map());
@@ -184,6 +191,7 @@ export default function MyPointages() {
         resubmitReason: draft.resubmitReason.trim(),
       });
 
+      if (draft.parcelleId) await rememberParcel(draft.parcelleId);
       setMessage("Pointage corrigé et renvoyé pour validation.");
       setDrafts((current) => {
         const next = { ...current };
@@ -363,21 +371,15 @@ export default function MyPointages() {
                     </div>
 
                     {parcelleOptions.length > 0 && (
-                      <div className="space-y-1">
-                        <label className="text-xs text-zinc-600">Zone et parcelle</label>
-                        <select
-                          value={draft.parcelleId}
-                          onChange={(e) => updateDraft(pointage, { parcelleId: e.target.value })}
-                          className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm"
-                        >
-                          <option value="">Choisir la parcelle</option>
-                          {parcelleOptions.map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <SearchPicker
+                        label="Zone et parcelle"
+                        placeholder="Choisir la parcelle"
+                        searchPlaceholder="Code, nom ou zone…"
+                        options={parcelleOptions}
+                        value={draft.parcelleId}
+                        recentIds={recentParcelIds}
+                        onChange={(parcelleId) => updateDraft(pointage, { parcelleId })}
+                      />
                     )}
 
                     <PhotoCapture
