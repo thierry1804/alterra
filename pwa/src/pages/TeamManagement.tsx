@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import { useAuth } from "../hooks/useAuth";
-import { hasPermission } from "../lib/permissions";
 import { api } from "../lib/api";
 import { db } from "../db/db";
 import { STALE_AFTER_MS, cachedFetch, isNetworkError } from "../lib/offline-cache";
 import {
   fetchTeamsBundle,
   teamFromLocalWorkers,
+  teamRoles,
+  teamsCopyKey,
   type TeamDetail,
   type TeamSummary,
   type WorkerSearchHit,
@@ -387,8 +388,7 @@ function TeamCard({
 
 export default function TeamManagement() {
   const { user } = useAuth();
-  const isCds = hasPermission(user, "equipe:ecriture");
-  const isCde = hasPermission(user, "equipe:membres") && !isCds;
+  const { isCds, isCde } = teamRoles(user);
 
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [teamDetails, setTeamDetails] = useState<Map<string, TeamDetail>>(new Map());
@@ -426,7 +426,7 @@ export default function TeamManagement() {
       }
       try {
         const { data, stale, slow } = await cachedFetch(
-          `teams:${user?.id ?? "anonyme"}`,
+          teamsCopyKey(user?.id),
           () => fetchTeamsBundle({ isCde, isCds, teamId: user?.teamId }),
           {
             staleAfterMs: STALE_AFTER_MS,

@@ -5,6 +5,7 @@ import { useAuth } from "../hooks/useAuth";
 import { hasPermission } from "../lib/permissions";
 import { api } from "../lib/api";
 import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
+import { clarificationsCopyKey, fetchClarificationsBundle } from "../lib/offline-copies";
 import { newClientUuid, submitOrQueue, discardQueuedRequest } from "../lib/requests-outbox";
 import { useQueuedRequests } from "../hooks/useQueuedRequests";
 import QueuedRequestCard from "../components/requests/QueuedRequestCard";
@@ -21,49 +22,10 @@ import { cn } from "../lib/cn";
 import {
   clarificationStatusClass,
   clarificationStatusLabel,
-  fetchAllClarificationRequests,
   workflowErrorMessage,
   type ClarificationRequestRow,
 } from "../lib/workflows";
 import { CLARIFICATIONS_UPDATED_EVENT } from "../hooks/useOpenClarificationsCount";
-
-async function fetchPendingPointages(): Promise<Pointage[]> {
-  const rows: Pointage[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const response = await api.get<{
-      data: Pointage[];
-      nextCursor: string | null;
-      hasMore: boolean;
-    }>("/pointages", {
-      params: { status: "PENDING", cursor },
-    });
-    rows.push(...response.data.data);
-    cursor = response.data.hasMore ? (response.data.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-
-  return rows;
-}
-
-async function fetchAllActiveSubActivities(): Promise<ActivitySummary[]> {
-  const rows: ActivitySummary[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const response = await api.get<{
-      data: ActivitySummary[];
-      nextCursor: string | null;
-      hasMore: boolean;
-    }>("/sub-activities", {
-      params: { active: "true", take: 100, cursor },
-    });
-    rows.push(...response.data.data);
-    cursor = response.data.hasMore ? (response.data.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-
-  return rows;
-}
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString("fr-MG", {
@@ -117,27 +79,7 @@ export default function ClarificationRequest() {
     setError(null);
     setLoadError(null);
     try {
-      const fetchBundle = async () => {
-        const clarifications = await fetchAllClarificationRequests();
-        if (!isCds) {
-          return {
-            clarifications,
-            pending: [] as Pointage[],
-            workers: [] as WorkerSummary[],
-            activities: [] as ActivitySummary[],
-          };
-        }
-
-        const pending = await fetchPendingPointages();
-        const workerIds = [...new Set(pending.map((pointage) => pointage.workerId))];
-        const workers = await Promise.all(
-          workerIds.map((id) =>
-            api.get<WorkerSummary>(`/workers/${id}`).then((response) => response.data),
-          ),
-        );
-        const activities = await fetchAllActiveSubActivities();
-        return { clarifications, pending, workers, activities };
-      };
+      const fetchBundle = () => fetchClarificationsBundle(isCds);
       type Bundle = Awaited<ReturnType<typeof fetchBundle>>;
       const apply = (value: Bundle, isStale: boolean) => {
         setRequests(value.clarifications);
@@ -148,7 +90,7 @@ export default function ClarificationRequest() {
         setLoaded(true);
       };
       const { data, stale: isStale } = await cachedFetch(
-        `clarifications:${isCds ? "cds" : "cde"}`,
+        clarificationsCopyKey(isCds),
         fetchBundle,
         { staleAfterMs: STALE_AFTER_MS, onFresh: (fresh) => apply(fresh, false) },
       );

@@ -2,6 +2,7 @@ import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
+import { OFFLINE_COPY_KEYS, fetchWorkerRequestsBundle } from "../lib/offline-copies";
 import { newClientUuid, submitOrQueue } from "../lib/requests-outbox";
 import { useQueuedRequests } from "../hooks/useQueuedRequests";
 import QueuedRequestCard from "../components/requests/QueuedRequestCard";
@@ -14,7 +15,6 @@ import ChoiceChips from "../components/ui/ChoiceChips";
 import StickyAction from "../components/ui/StickyAction";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
 import {
-  fetchAllWorkerRequests,
   requestStatusClass,
   requestStatusLabel,
   workflowErrorMessage,
@@ -62,14 +62,8 @@ export default function WorkerRequest() {
     setError(null);
     try {
       const { data, stale: isStale } = await cachedFetch(
-        "worker-requests",
-        async () => {
-          const [workerRequests, teamsResponse] = await Promise.all([
-            fetchAllWorkerRequests(),
-            api.get<{ data: TeamSummary[] }>("/teams", { params: { active: "true" } }),
-          ]);
-          return { requests: workerRequests, teams: teamsResponse.data.data };
-        },
+        OFFLINE_COPY_KEYS.workerRequests,
+        fetchWorkerRequestsBundle,
         {
           staleAfterMs: STALE_AFTER_MS,
           onFresh: (fresh) => {

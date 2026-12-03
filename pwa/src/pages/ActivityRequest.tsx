@@ -1,8 +1,14 @@
 import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { fetchAllCursorPages } from "../lib/pagination";
 import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
+import {
+  OFFLINE_COPY_KEYS,
+  fetchActivityCategories,
+  fetchUnits,
+  type ActivityCategoryOption,
+  type UnitOption,
+} from "../lib/offline-copies";
 import { newClientUuid, submitOrQueue } from "../lib/requests-outbox";
 import { useQueuedRequests } from "../hooks/useQueuedRequests";
 import QueuedRequestCard from "../components/requests/QueuedRequestCard";
@@ -19,20 +25,6 @@ import {
   workflowErrorMessage,
   type ActivityRequestRow,
 } from "../lib/workflows";
-
-interface ActivityCategoryOption {
-  id: string;
-  code: string;
-  label: string;
-  active: boolean;
-}
-
-interface UnitOption {
-  id: string;
-  code: string;
-  label: string;
-  active: boolean;
-}
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString("fr-MG", {
@@ -70,13 +62,17 @@ export default function ActivityRequest() {
     setLoading(true);
     setError(null);
     try {
-      const result = await cachedFetch("activity-requests", () => fetchAllActivityRequests(), {
-        staleAfterMs: STALE_AFTER_MS,
-        onFresh: (fresh) => {
-          setRequests(fresh);
-          setStale(false);
+      const result = await cachedFetch(
+        OFFLINE_COPY_KEYS.activityRequests,
+        () => fetchAllActivityRequests(),
+        {
+          staleAfterMs: STALE_AFTER_MS,
+          onFresh: (fresh) => {
+            setRequests(fresh);
+            setStale(false);
+          },
         },
-      });
+      );
       setRequests(result.data);
       setStale(result.stale);
     } catch (err) {
@@ -101,10 +97,8 @@ export default function ActivityRequest() {
     async function loadOptions() {
       try {
         const [categoriesRows, unitsRows] = await Promise.all([
-          cachedFetch("activity-categories", () =>
-            fetchAllCursorPages<ActivityCategoryOption>("/activity-categories"),
-          ),
-          cachedFetch("units", () => fetchAllCursorPages<UnitOption>("/units")),
+          cachedFetch(OFFLINE_COPY_KEYS.activityCategories, fetchActivityCategories),
+          cachedFetch(OFFLINE_COPY_KEYS.units, fetchUnits),
         ]);
         setCategories(categoriesRows.data.filter((c) => c.active));
         setUnits(unitsRows.data.filter((u) => u.active));

@@ -1,4 +1,6 @@
 import { api } from "./api";
+import { hasPermission } from "./permissions";
+import type { AuthUser } from "./session";
 
 export interface TeamChef {
   id: string;
@@ -90,4 +92,14 @@ export function teamFromLocalWorkers(
     members,
   };
   return { teams: [detail], details: [detail], chefs: [] };
+}
+
+export function teamsCopyKey(userId: string | undefined): string {
+  return `teams:${userId ?? "anonyme"}`;
+}
+
+/** Le chef de service gère les équipes ; le chef d'équipe ne gère que les membres de la sienne. */
+export function teamRoles(user: AuthUser | null | undefined): { isCds: boolean; isCde: boolean } {
+  const isCds = hasPermission(user, "equipe:ecriture");
+  return { isCds, isCde: hasPermission(user, "equipe:membres") && !isCds };
 }
