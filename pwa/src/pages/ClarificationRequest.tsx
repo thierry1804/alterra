@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { hasPermission } from "../lib/permissions";
 import { api } from "../lib/api";
-import { cachedFetch } from "../lib/offline-cache";
+import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
 import { newClientUuid, submitOrQueue, discardQueuedRequest } from "../lib/requests-outbox";
 import { useQueuedRequests } from "../hooks/useQueuedRequests";
 import QueuedRequestCard from "../components/requests/QueuedRequestCard";
@@ -108,35 +108,41 @@ export default function ClarificationRequest() {
     setLoading(true);
     setError(null);
     try {
+      const fetchBundle = async () => {
+        const clarifications = await fetchAllClarificationRequests();
+        if (!isCds) {
+          return {
+            clarifications,
+            pending: [] as Pointage[],
+            workers: [] as WorkerSummary[],
+            activities: [] as ActivitySummary[],
+          };
+        }
+
+        const pending = await fetchPendingPointages();
+        const workerIds = [...new Set(pending.map((pointage) => pointage.workerId))];
+        const workers = await Promise.all(
+          workerIds.map((id) =>
+            api.get<WorkerSummary>(`/workers/${id}`).then((response) => response.data),
+          ),
+        );
+        const activities = await fetchAllActiveSubActivities();
+        return { clarifications, pending, workers, activities };
+      };
+      type Bundle = Awaited<ReturnType<typeof fetchBundle>>;
+      const apply = (value: Bundle, isStale: boolean) => {
+        setRequests(value.clarifications);
+        setPendingPointages(value.pending);
+        setWorkersMap(new Map(value.workers.map((worker) => [worker.id, worker])));
+        setActivitiesMap(new Map(value.activities.map((activity) => [activity.id, activity])));
+        setStale(isStale);
+      };
       const { data, stale: isStale } = await cachedFetch(
         `clarifications:${isCds ? "cds" : "cde"}`,
-        async () => {
-          const clarifications = await fetchAllClarificationRequests();
-          if (!isCds) {
-            return {
-              clarifications,
-              pending: [] as Pointage[],
-              workers: [] as WorkerSummary[],
-              activities: [] as ActivitySummary[],
-            };
-          }
-
-          const pending = await fetchPendingPointages();
-          const workerIds = [...new Set(pending.map((pointage) => pointage.workerId))];
-          const workers = await Promise.all(
-            workerIds.map((id) =>
-              api.get<WorkerSummary>(`/workers/${id}`).then((response) => response.data),
-            ),
-          );
-          const activities = await fetchAllActiveSubActivities();
-          return { clarifications, pending, workers, activities };
-        },
+        fetchBundle,
+        { staleAfterMs: STALE_AFTER_MS, onFresh: (fresh) => apply(fresh, false) },
       );
-      setRequests(data.clarifications);
-      setPendingPointages(data.pending);
-      setWorkersMap(new Map(data.workers.map((worker) => [worker.id, worker])));
-      setActivitiesMap(new Map(data.activities.map((activity) => [activity.id, activity])));
-      setStale(isStale);
+      apply(data, isStale);
     } catch (err) {
       setError(workflowErrorMessage(err, "Chargement des demandes échoué."));
     } finally {

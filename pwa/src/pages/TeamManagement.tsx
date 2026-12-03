@@ -4,7 +4,7 @@ import { useAuth } from "../hooks/useAuth";
 import { hasPermission } from "../lib/permissions";
 import { api } from "../lib/api";
 import { db } from "../db/db";
-import { cachedFetch, isNetworkError } from "../lib/offline-cache";
+import { STALE_AFTER_MS, cachedFetch, isNetworkError } from "../lib/offline-cache";
 import {
   fetchTeamsBundle,
   teamFromLocalWorkers,
@@ -425,9 +425,18 @@ export default function TeamManagement() {
         setError(null);
       }
       try {
-        const { data, stale } = await cachedFetch(`teams:${user?.id ?? "anonyme"}`, () =>
-          fetchTeamsBundle({ isCde, isCds, teamId: user?.teamId }),
+        const { data, stale, slow } = await cachedFetch(
+          `teams:${user?.id ?? "anonyme"}`,
+          () => fetchTeamsBundle({ isCde, isCds, teamId: user?.teamId }),
+          {
+            staleAfterMs: STALE_AFTER_MS,
+            onFresh: (fresh) => {
+              applyBundle(fresh);
+              setSource("fresh");
+            },
+          },
         );
+        if (opts?.silent && slow) return;
         hasLoaded.current = true;
         applyBundle(data);
         setSource(stale ? "stale" : "fresh");

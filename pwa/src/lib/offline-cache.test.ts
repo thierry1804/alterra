@@ -1,5 +1,5 @@
 import { AxiosError } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const store = vi.hoisted(() => new Map<string, { key: string; value: string }>());
 
@@ -62,5 +62,99 @@ describe("cachedFetch", () => {
       }),
     ).rejects.toBe(serverError);
     expect(isNetworkError(serverError)).toBe(false);
+  });
+});
+
+describe("cachedFetch with a slow network", () => {
+  beforeEach(() => {
+    store.clear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  it("returns the local copy once the delay is over, then hands over the fresh data", async () => {
+    await cachedFetch("k", async () => ["ancien"]);
+    const pending = deferred<string[]>();
+    const onFresh = vi.fn();
+
+    const answer = cachedFetch("k", () => pending.promise, { staleAfterMs: 10_000, onFresh });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(answer).resolves.toEqual({ data: ["ancien"], stale: true, slow: true });
+    expect(onFresh).not.toHaveBeenCalled();
+
+    pending.resolve(["frais"]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(onFresh).toHaveBeenCalledWith(["frais"]);
+    expect(store.get("cache:k")?.value).toBe('["frais"]');
+  });
+
+  it("answers with fresh data without waiting when the network is fast", async () => {
+    await cachedFetch("k", async () => ["ancien"]);
+    const onFresh = vi.fn();
+
+    const result = await cachedFetch("k", async () => ["frais"], {
+      staleAfterMs: 10_000,
+      onFresh,
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(result).toEqual({ data: ["frais"], stale: false });
+    expect(onFresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps waiting when there is no local copy to fall back on", async () => {
+    const pending = deferred<string[]>();
+
+    const answer = cachedFetch("k", () => pending.promise, { staleAfterMs: 10_000 });
+    await vi.advanceTimersByTimeAsync(30_000);
+    pending.resolve(["premier chargement"]);
+
+    await expect(answer).resolves.toEqual({ data: ["premier chargement"], stale: false });
+  });
+
+  it("falls back to the copy when the late request ends in a network error", async () => {
+    await cachedFetch("k", async () => ["ancien"]);
+    const pending = deferred<string[]>();
+    const onFresh = vi.fn();
+
+    const answer = cachedFetch("k", () => pending.promise, { staleAfterMs: 10_000, onFresh });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await answer;
+    pending.reject(networkError());
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(onFresh).not.toHaveBeenCalled();
+    expect(store.get("cache:k")?.value).toBe('["ancien"]');
+  });
+
+  it("does not delay anything when no delay is requested", async () => {
+    await cachedFetch("k", async () => ["ancien"]);
+    const pending = deferred<string[]>();
+    let settled = false;
+
+    const answer = cachedFetch("k", () => pending.promise).then((value) => {
+      settled = true;
+      return value;
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(settled).toBe(false);
+    pending.resolve(["frais"]);
+    await expect(answer).resolves.toEqual({ data: ["frais"], stale: false });
   });
 });

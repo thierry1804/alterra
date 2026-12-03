@@ -15,7 +15,7 @@ function isAuthPath(url: string | undefined): boolean {
   return AUTH_PATHS.some((path) => url.includes(path));
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<string | AxiosError | null> | null = null;
 
 api.interceptors.request.use((config) => {
   const token = getMemoryAccessToken();
@@ -25,7 +25,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-async function refreshAccessToken(): Promise<string | null> {
+async function refreshAccessToken(): Promise<string | AxiosError | null> {
   try {
     const res = await api.post<{ accessToken: string }>("/auth/refresh");
     const token = res.data.accessToken;
@@ -41,7 +41,7 @@ async function refreshAccessToken(): Promise<string | null> {
         window.location.assign("/login");
       }
     }
-    return null;
+    return isAxiosError(err) && !err.response ? err : null;
   }
 }
 
@@ -65,6 +65,9 @@ api.interceptors.response.use(
     const token = await refreshPromise;
     if (!token) {
       return Promise.reject(error);
+    }
+    if (typeof token !== "string") {
+      return Promise.reject(token);
     }
 
     original.headers.Authorization = `Bearer ${token}`;

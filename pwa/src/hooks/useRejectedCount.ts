@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "./useAuth";
 import { hasPermission } from "../lib/permissions";
 import { fetchMyPointages } from "../lib/pointages";
-import { cachedFetch } from "../lib/offline-cache";
+import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
 import { isSocketConnected } from "../lib/socket";
 
 const POLL_INTERVAL_MS = 60_000;
@@ -21,8 +21,13 @@ export function useRejectedCount(): number {
       return;
     }
     try {
-      const { data: rows } = await cachedFetch(`my-pointages:${user.id}`, () =>
-        fetchMyPointages(user.id),
+      const { data: rows } = await cachedFetch(
+        `my-pointages:${user.id}`,
+        () => fetchMyPointages(user.id),
+        {
+          staleAfterMs: STALE_AFTER_MS,
+          onFresh: (fresh) => setCount(fresh.filter((p) => p.status === "REJECTED").length),
+        },
       );
       setCount(rows.filter((p) => p.status === "REJECTED").length);
     } catch {

@@ -13,7 +13,7 @@ import {
   type WorkerSummary,
 } from "../lib/pointages";
 import { uploadPointagePhoto } from "../lib/pointage-photo";
-import { cachedFetch, isNetworkError } from "../lib/offline-cache";
+import { STALE_AFTER_MS, cachedFetch, isNetworkError } from "../lib/offline-cache";
 import { buildLocalRows, listAvailableDates, missingWorkerIds } from "../lib/my-pointages";
 import { workflowErrorMessage } from "../lib/workflows";
 import PhotoCapture from "../components/pointage/PhotoCapture";
@@ -66,6 +66,7 @@ export default function MyPointages() {
   const [extraWorkers, setExtraWorkers] = useState<Map<string, WorkerSummary>>(new Map());
   const [source, setSource] = useState<"fresh" | "stale" | "unavailable">("fresh");
   const hasLoaded = useRef(false);
+  const inFlight = useRef(false);
   const requestedWorkers = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,14 +79,25 @@ export default function MyPointages() {
   const loadData = useCallback(
     async (opts?: { silent?: boolean }) => {
       if (!user) return;
+      if (opts?.silent && inFlight.current) return;
+      inFlight.current = true;
       if (!opts?.silent) {
         setLoading(true);
         setError(null);
       }
       try {
-        const { data: rows, stale } = await cachedFetch(`my-pointages:${user.id}`, () =>
-          fetchMyPointages(user.id),
-        );
+        const {
+          data: rows,
+          stale,
+          slow,
+        } = await cachedFetch(`my-pointages:${user.id}`, () => fetchMyPointages(user.id), {
+          staleAfterMs: STALE_AFTER_MS,
+          onFresh: (fresh) => {
+            setPointages(fresh);
+            setSource("fresh");
+          },
+        });
+        if (opts?.silent && slow) return;
         hasLoaded.current = true;
         setPointages(rows);
         setSource(stale ? "stale" : "fresh");
@@ -96,6 +108,7 @@ export default function MyPointages() {
           setError(workflowErrorMessage(err, "Chargement de vos pointages échoué."));
         }
       } finally {
+        inFlight.current = false;
         if (!opts?.silent) setLoading(false);
       }
     },
