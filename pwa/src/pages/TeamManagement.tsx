@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import { useAuth } from "../hooks/useAuth";
 import { hasPermission } from "../lib/permissions";
 import { api } from "../lib/api";
-import type { TeamDetail, TeamSummary, WorkerSearchHit } from "../lib/teams";
+import { db } from "../db/db";
+import { cachedFetch, isNetworkError } from "../lib/offline-cache";
+import {
+  fetchTeamsBundle,
+  teamFromLocalWorkers,
+  type TeamDetail,
+  type TeamSummary,
+  type WorkerSearchHit,
+} from "../lib/teams";
+import { useSyncState } from "../hooks/useSyncState";
 import Button from "../components/ui/Button";
 import IconButton from "../components/ui/IconButton";
 import PageHeader from "../components/ui/PageHeader";
@@ -18,6 +27,7 @@ function memberLabel(member: { firstName: string; lastName: string; matricule: s
 }
 
 function errorMessage(err: unknown, fallback: string): string {
+  if (isNetworkError(err)) return "Pas de réseau : action impossible pour le moment.";
   if (isAxiosError(err)) {
     const code = err.response?.data?.code as string | undefined;
     const message = err.response?.data?.message as string | undefined;
@@ -119,6 +129,7 @@ interface TeamCardProps {
   team: TeamDetail;
   canEditStructure: boolean;
   chefs: TeamSummary["chef"][];
+  readOnly: boolean;
   onRefresh: () => Promise<void>;
   onSyncCache: () => Promise<void>;
 }
@@ -126,7 +137,14 @@ interface TeamCardProps {
 type TeamConfirmAction =
   { type: "deactivate" } | { type: "remove"; workerId: string; workerName: string };
 
-function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: TeamCardProps) {
+function TeamCard({
+  team,
+  canEditStructure,
+  chefs,
+  readOnly,
+  onRefresh,
+  onSyncCache,
+}: TeamCardProps) {
   const [expanded, setExpanded] = useState(!canEditStructure);
   const [name, setName] = useState(team.name);
   const [chefId, setChefId] = useState(team.chefId ?? "");
@@ -181,6 +199,7 @@ function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: Tea
       const detail = await api.get<TeamDetail>(`/teams/${team.id}`);
       setMembers(detail.data.members);
       await onSyncCache();
+      await onRefresh();
     } catch (err) {
       setLocalError(errorMessage(err, "Ajout échoué."));
       throw err;
@@ -195,6 +214,7 @@ function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: Tea
       setMembers((current) => current.filter((member) => member.id !== workerId));
       setConfirmAction(null);
       await onSyncCache();
+      await onRefresh();
     } catch (err) {
       setLocalError(errorMessage(err, "Retrait échoué."));
     } finally {
@@ -284,7 +304,7 @@ function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: Tea
               <div className="flex flex-wrap gap-2 sm:col-span-2">
                 <Button
                   type="button"
-                  disabled={busy || !name.trim()}
+                  disabled={busy || readOnly || !name.trim()}
                   onClick={() => void saveStructure()}
                 >
                   Enregistrer
@@ -292,7 +312,7 @@ function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: Tea
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy || readOnly}
                   onClick={() => setConfirmAction({ type: "deactivate" })}
                 >
                   Désactiver
@@ -317,7 +337,7 @@ function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: Tea
                       icon={IconTrash}
                       label={`Retirer ${member.firstName} ${member.lastName}`}
                       variant="destructive"
-                      disabled={busy}
+                      disabled={busy || readOnly}
                       onClick={() =>
                         setConfirmAction({
                           type: "remove",
@@ -336,7 +356,7 @@ function TeamCard({ team, canEditStructure, chefs, onRefresh, onSyncCache }: Tea
             teamId={team.id}
             existingMemberIds={memberIds}
             onAdd={addMember}
-            disabled={busy || !team.active}
+            disabled={busy || readOnly || !team.active}
           />
         </div>
       )}
@@ -373,6 +393,9 @@ export default function TeamManagement() {
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [teamDetails, setTeamDetails] = useState<Map<string, TeamDetail>>(new Map());
   const [chefs, setChefs] = useState<TeamSummary["chef"][]>([]);
+  const sync = useSyncState();
+  const [source, setSource] = useState<"fresh" | "stale" | "local" | "unavailable">("fresh");
+  const hasLoaded = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -386,39 +409,64 @@ export default function TeamManagement() {
     await syncReferentials({ siteId: user.siteId, teamId: user.teamId });
   }, [user?.siteId, user?.teamId]);
 
-  const loadTeams = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const listResponse = await api.get<{ data: TeamSummary[] }>("/teams", {
-        params: { active: "true" },
-      });
-      const visibleTeams = isCde
-        ? listResponse.data.data.filter((team) => team.id === user?.teamId)
-        : listResponse.data.data;
-      setTeams(visibleTeams);
+  const applyBundle = useCallback(
+    (bundle: { teams: TeamSummary[]; details: TeamDetail[]; chefs: TeamSummary["chef"][] }) => {
+      setTeams(bundle.teams);
+      setTeamDetails(new Map(bundle.details.map((detail) => [detail.id, detail])));
+      setChefs(bundle.chefs);
+    },
+    [],
+  );
 
-      const details = await Promise.all(
-        visibleTeams.map((team) => api.get<TeamDetail>(`/teams/${team.id}`).then((r) => r.data)),
-      );
-      setTeamDetails(new Map(details.map((detail) => [detail.id, detail])));
-
-      if (isCds) {
-        const chefsResponse = await api.get<{ data: TeamSummary["chef"][] }>(
-          "/teams/chef-candidates",
-        );
-        setChefs(chefsResponse.data.data);
+  const loadTeams = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!opts?.silent) {
+        setLoading(true);
+        setError(null);
       }
-    } catch (err) {
-      setError(errorMessage(err, "Chargement des équipes échoué."));
-    } finally {
-      setLoading(false);
-    }
-  }, [isCde, isCds, user?.teamId]);
+      try {
+        const { data, stale } = await cachedFetch(`teams:${user?.id ?? "anonyme"}`, () =>
+          fetchTeamsBundle({ isCde, isCds, teamId: user?.teamId }),
+        );
+        hasLoaded.current = true;
+        applyBundle(data);
+        setSource(stale ? "stale" : "fresh");
+      } catch (err) {
+        if (!isNetworkError(err)) {
+          if (!opts?.silent) setError(errorMessage(err, "Chargement des équipes échoué."));
+        } else if (hasLoaded.current) {
+          setSource("stale");
+        } else {
+          const workers = await db.workers.toArray().catch(() => []);
+          const local = isCde
+            ? teamFromLocalWorkers({ teamId: user?.teamId, siteId: user?.siteId }, workers)
+            : null;
+          if (local) {
+            applyBundle(local);
+            setSource("local");
+          } else {
+            setSource("unavailable");
+          }
+        }
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [isCde, isCds, user?.id, user?.teamId, user?.siteId, applyBundle],
+  );
 
   useEffect(() => {
     void loadTeams();
   }, [loadTeams]);
+
+  const previousOnline = useRef(sync.online);
+  useEffect(() => {
+    const wasOnline = previousOnline.current;
+    previousOnline.current = sync.online;
+    if (!wasOnline && sync.online) void loadTeams({ silent: true });
+  }, [sync.online, loadTeams]);
+
+  const readOnly = source !== "fresh";
 
   async function createTeam() {
     if (!newTeamName.trim()) return;
@@ -458,6 +506,21 @@ export default function TeamManagement() {
         }
         action={<IconButton icon={IconSync} label="Actualiser" onClick={() => void loadTeams()} />}
       />
+
+      {(source === "stale" || source === "local") && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Hors connexion :{" "}
+          {source === "stale"
+            ? "équipe enregistrée sur cet appareil."
+            : "travailleurs enregistrés sur cet appareil."}{" "}
+          Les modifications seront possibles dès le retour du réseau.
+        </p>
+      )}
+      {source === "unavailable" && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Hors connexion : les équipes ne sont pas encore enregistrées sur cet appareil.
+        </p>
+      )}
 
       {error && (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -528,7 +591,9 @@ export default function TeamManagement() {
         </section>
       )}
 
-      {teams.length === 0 && <EmptyHint>Aucune équipe active sur ce site.</EmptyHint>}
+      {teams.length === 0 && source !== "unavailable" && (
+        <EmptyHint>Aucune équipe active sur ce site.</EmptyHint>
+      )}
 
       <div className="space-y-3">
         {teams.map((team) => {
@@ -540,14 +605,15 @@ export default function TeamManagement() {
               team={detail}
               canEditStructure={isCds}
               chefs={chefs}
-              onRefresh={loadTeams}
+              readOnly={readOnly}
+              onRefresh={() => loadTeams({ silent: true })}
               onSyncCache={syncCache}
             />
           );
         })}
       </div>
 
-      {isCds && !createOpen && (
+      {isCds && !createOpen && !readOnly && (
         <StickyAction>
           <Button
             size="lg"
