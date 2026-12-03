@@ -23,6 +23,8 @@ interface TeamGroupProps {
   bioValidationRequired: boolean;
   busyId: string | null;
   bulkBusy?: boolean;
+  /** Hors ligne : consultation seulement, aucune action n'est possible. */
+  readOnly?: boolean;
   bulkProgress?: { done: number; total: number } | null;
   onValidate: (pointageId: string) => void;
   onReject: (pointageId: string) => void;
@@ -40,6 +42,7 @@ export default function TeamGroup({
   bioValidationRequired,
   busyId,
   bulkBusy = false,
+  readOnly = false,
   bulkProgress,
   onValidate,
   onReject,
@@ -63,7 +66,7 @@ export default function TeamGroup({
             size="sm"
             variant="outline"
             className="gap-1.5"
-            disabled={bulkBusy || busyId !== null}
+            disabled={readOnly || bulkBusy || busyId !== null}
             onClick={() => onValidateTeam(teamKey, items)}
           >
             <IconCheck className="h-4 w-4 shrink-0" />
@@ -76,7 +79,7 @@ export default function TeamGroup({
 
       <div className="space-y-2">
         {items.map(({ pointage, worker, activity }) => {
-          const busy = busyId === pointage.id || bulkBusy;
+          const busy = busyId === pointage.id || bulkBusy || readOnly;
           return (
             <article key={pointage.id} className="rounded-2xl border border-zinc-200 bg-white p-3">
               <div className="flex items-start justify-between gap-3">

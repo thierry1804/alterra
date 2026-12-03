@@ -82,3 +82,18 @@ export async function cachedFetch<T>(
   const result = await settled;
   return result.kind === "fresh" ? { data: result.data, stale: false } : fallback(result.error);
 }
+
+/**
+ * Met à jour la copie locale après une action réussie sur le serveur, pour qu'une relecture hors
+ * ligne ne ressorte pas un élément déjà traité. Sans copie, ou en cas d'échec local, ne fait rien.
+ */
+export async function updateCached<T>(key: string, update: (current: T) => T): Promise<void> {
+  try {
+    const stored = await db.settings.get(PREFIX + key);
+    if (!stored) return;
+    const next = update(JSON.parse(stored.value) as T);
+    await db.settings.put({ key: PREFIX + key, value: JSON.stringify(next) });
+  } catch {
+    // La copie n'est qu'un confort : son échec ne doit jamais bloquer l'action.
+  }
+}

@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
-import type { ActivitySummary, Pointage, WorkerSummary } from "../lib/pointages";
-import type { TeamSummary } from "../lib/teams";
 import TeamGroup, { type TeamGroupItem } from "../components/validation/TeamGroup";
 import RejectDialog from "../components/ui/RejectDialog";
 import Button from "../components/ui/Button";
@@ -13,56 +11,25 @@ import { cn } from "../lib/cn";
 import { apiErrorMessage } from "../lib/errors";
 import { syncBiometricTemplatesFromServer } from "../services/biometric/TemplateCache";
 import { useAppSettings } from "../hooks/useAppSettings";
-
-async function fetchAllPendingPointages(): Promise<Pointage[]> {
-  const rows: Pointage[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const response = await api.get<{
-      data: Pointage[];
-      nextCursor: string | null;
-      hasMore: boolean;
-    }>("/pointages", {
-      params: {
-        status: "PENDING",
-        cursor,
-      },
-    });
-
-    rows.push(...response.data.data);
-    cursor = response.data.hasMore ? (response.data.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-
-  return rows;
-}
-
-async function fetchAllActiveSubActivities(): Promise<ActivitySummary[]> {
-  const rows: ActivitySummary[] = [];
-  let cursor: string | undefined;
-
-  do {
-    const response = await api.get<{
-      data: ActivitySummary[];
-      nextCursor: string | null;
-      hasMore: boolean;
-    }>("/sub-activities", {
-      params: { active: "true", take: 100, cursor },
-    });
-
-    rows.push(...response.data.data);
-    cursor = response.data.hasMore ? (response.data.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-
-  return rows;
-}
+import { useAuth } from "../hooks/useAuth";
+import { STALE_AFTER_MS, cachedFetch, updateCached } from "../lib/offline-cache";
+import {
+  countUnresolvable,
+  fetchValidationBundle,
+  validationCacheKey,
+  withoutPointage,
+  type ValidationBundle,
+} from "../lib/validation";
 
 export default function Validation() {
   const { bioValidationRequired } = useAppSettings();
-  const [pointages, setPointages] = useState<Pointage[]>([]);
-  const [workersMap, setWorkersMap] = useState<Map<string, WorkerSummary>>(new Map());
-  const [activitiesMap, setActivitiesMap] = useState<Map<string, ActivitySummary>>(new Map());
-  const [teamsMap, setTeamsMap] = useState<Map<string, TeamSummary>>(new Map());
+  const { user } = useAuth();
+  const userId = user?.id;
+  const [bundle, setBundle] = useState<ValidationBundle | null>(null);
+  const [stale, setStale] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Pointages déjà traités pendant la session : une réponse lente ne doit pas les ramener.
+  const handledIds = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -74,37 +41,50 @@ export default function Validation() {
     workerName: string;
   } | null>(null);
 
-  const loadData = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      void syncBiometricTemplatesFromServer().catch(() => undefined);
-      const [pending, teamsResponse, activities] = await Promise.all([
-        fetchAllPendingPointages(),
-        api.get<{ data: TeamSummary[] }>("/teams", { params: { active: "true" } }),
-        fetchAllActiveSubActivities(),
-      ]);
-      setPointages(pending);
-      setTeamsMap(new Map(teamsResponse.data.data.map((team) => [team.id, team])));
-      setActivitiesMap(new Map(activities.map((activity) => [activity.id, activity])));
+  const loadData = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      if (!userId) return;
+      if (!opts?.silent) {
+        setLoading(true);
+        setLoadError(null);
+      }
+      const apply = (value: ValidationBundle, isStale: boolean) => {
+        const pending = value.pending.filter((row) => !handledIds.current.has(row.id));
+        setBundle({ ...value, pending });
+        setStale(isStale);
+        setLoadError(null);
+      };
+      try {
+        void syncBiometricTemplatesFromServer().catch(() => undefined);
+        const { data, stale: isStale } = await cachedFetch(
+          validationCacheKey(userId),
+          fetchValidationBundle,
+          { staleAfterMs: STALE_AFTER_MS, onFresh: (fresh) => apply(fresh, false) },
+        );
+        apply(data, isStale);
+      } catch {
+        // En repoll silencieux, on n'affiche pas d'erreur — la prochaine tentative réessaiera.
+        if (!opts?.silent) setLoadError("Impossible de charger les pointages en attente.");
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [userId],
+  );
 
-      const workerIds = [...new Set(pending.map((pointage) => pointage.workerId))];
-      const workerEntries = await Promise.all(
-        workerIds.map(async (id) => {
-          const response = await api.get<WorkerSummary>(`/workers/${id}`);
-          return response.data;
-        }),
-      );
-      setWorkersMap(new Map(workerEntries.map((worker) => [worker.id, worker])));
-    } catch {
-      // En repoll silencieux, on n'affiche pas d'erreur — la prochaine tentative réessaiera.
-      if (!opts?.silent) setError("Impossible de charger les pointages en attente.");
-    } finally {
-      if (!opts?.silent) setLoading(false);
-    }
-  }, []);
+  /** Retire un pointage traité de l'écran et de la copie locale, après succès côté serveur. */
+  const markHandled = useCallback(
+    (pointageId: string) => {
+      handledIds.current.add(pointageId);
+      setBundle((current) => (current ? withoutPointage(current, pointageId) : current));
+      if (userId) {
+        void updateCached<ValidationBundle>(validationCacheKey(userId), (copy) =>
+          withoutPointage(copy, pointageId),
+        );
+      }
+    },
+    [userId],
+  );
 
   useEffect(() => {
     void loadData();
@@ -119,9 +99,11 @@ export default function Validation() {
       if (!rejectTarget && !bulkProgress) void loadData({ silent: true });
     };
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onFocus);
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onFocus);
     };
   }, [loadData, rejectTarget, bulkProgress]);
 
@@ -139,6 +121,21 @@ export default function Validation() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [loadData, rejectTarget]);
+
+  const pointages = useMemo(() => bundle?.pending ?? [], [bundle]);
+  const workersMap = useMemo(
+    () => new Map((bundle?.workers ?? []).map((worker) => [worker.id, worker])),
+    [bundle],
+  );
+  const activitiesMap = useMemo(
+    () => new Map((bundle?.activities ?? []).map((activity) => [activity.id, activity])),
+    [bundle],
+  );
+  const teamsMap = useMemo(
+    () => new Map((bundle?.teams ?? []).map((team) => [team.id, team])),
+    [bundle],
+  );
+  const unresolvableCount = useMemo(() => (bundle ? countUnresolvable(bundle) : 0), [bundle]);
 
   const [bioFilter, setBioFilter] = useState<"all" | "ok" | "review">("all");
   const bioOkCount = pointages.filter((row) => row.bioCheck?.result === "OK").length;
@@ -179,12 +176,13 @@ export default function Validation() {
   }, [bioFilter, pointages, workersMap, activitiesMap, teamsMap]);
 
   async function handleValidate(pointageId: string) {
+    if (stale) return;
     setBusyId(pointageId);
     setMessage(null);
     setError(null);
     try {
       await api.patch(`/pointages/${pointageId}/validate`);
-      setPointages((current) => current.filter((pointage) => pointage.id !== pointageId));
+      markHandled(pointageId);
       setMessage("Pointage validé.");
     } catch (err) {
       setError(apiErrorMessage(err, "Validation échouée."));
@@ -194,6 +192,7 @@ export default function Validation() {
   }
 
   async function handleValidateTeam(_teamKey: string, items: TeamGroupItem[]) {
+    if (stale) return;
     // Bypass admin (Paramètres) : tout pointage en attente devient éligible, le serveur ne
     // réclamera pas de contrôle bio non plus (assertBioOkForValidation côté backend).
     const eligible = bioValidationRequired
@@ -215,7 +214,7 @@ export default function Validation() {
     for (const { pointage } of eligible) {
       try {
         await api.patch(`/pointages/${pointage.id}/validate`);
-        setPointages((current) => current.filter((row) => row.id !== pointage.id));
+        markHandled(pointage.id);
         validated += 1;
       } catch {
         skipped += 1;
@@ -232,6 +231,7 @@ export default function Validation() {
   }
 
   function openRejectDialog(pointageId: string) {
+    if (stale) return;
     const worker = workersMap.get(
       pointages.find((pointage) => pointage.id === pointageId)?.workerId ?? "",
     );
@@ -242,7 +242,7 @@ export default function Validation() {
   }
 
   async function handleRejectConfirm(reason: string) {
-    if (!rejectTarget) return;
+    if (!rejectTarget || stale) return;
 
     setBusyId(rejectTarget.pointageId);
     setMessage(null);
@@ -251,9 +251,7 @@ export default function Validation() {
       await api.patch(`/pointages/${rejectTarget.pointageId}/reject`, {
         rejectionReason: reason,
       });
-      setPointages((current) =>
-        current.filter((pointage) => pointage.id !== rejectTarget.pointageId),
-      );
+      markHandled(rejectTarget.pointageId);
       setMessage("Pointage rejeté.");
       setRejectTarget(null);
     } catch (err) {
@@ -321,13 +319,33 @@ export default function Validation() {
           {error}
         </p>
       )}
+      {loadError && (
+        <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p>{loadError}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void loadData()}>
+            Réessayer
+          </Button>
+        </div>
+      )}
+      {stale && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Hors ligne : données du dernier chargement. Validation et rejet reprennent au retour du
+          réseau.
+        </p>
+      )}
+      {unresolvableCount > 0 && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {unresolvableCount} pointage(s) en attente ne peuvent pas être affichés (fiche du
+          travailleur ou activité introuvable). Actualisez avec le réseau.
+        </p>
+      )}
       {message && (
         <p className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700">
           {message}
         </p>
       )}
 
-      {groupedTeams.length === 0 && (
+      {bundle && groupedTeams.length === 0 && unresolvableCount === 0 && (
         <div className="rounded-md border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-700">
           <p className="font-medium text-zinc-900">
             {pointages.length > 0 ? "Aucun pointage pour ce filtre." : "Tout est validé."}
@@ -357,6 +375,7 @@ export default function Validation() {
           items={group.items}
           bioValidationRequired={bioValidationRequired}
           busyId={busyId}
+          readOnly={stale}
           bulkBusy={bulkTeamKey === group.teamKey}
           bulkProgress={bulkTeamKey === group.teamKey ? bulkProgress : null}
           onValidate={(pointageId) => void handleValidate(pointageId)}

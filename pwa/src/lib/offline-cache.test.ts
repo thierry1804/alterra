@@ -14,7 +14,7 @@ vi.mock("../db/db", () => ({
   },
 }));
 
-import { cachedFetch, isNetworkError } from "./offline-cache";
+import { cachedFetch, isNetworkError, updateCached } from "./offline-cache";
 
 function networkError(): AxiosError {
   return new AxiosError("Network Error");
@@ -156,5 +156,32 @@ describe("cachedFetch with a slow network", () => {
     expect(settled).toBe(false);
     pending.resolve(["frais"]);
     await expect(answer).resolves.toEqual({ data: ["frais"], stale: false });
+  });
+});
+
+describe("updateCached", () => {
+  beforeEach(() => {
+    store.clear();
+  });
+
+  it("rewrites an existing copy", async () => {
+    await cachedFetch("k", async () => [1, 2, 3]);
+
+    await updateCached<number[]>("k", (rows) => rows.filter((row) => row !== 2));
+
+    expect(store.get("cache:k")?.value).toBe("[1,3]");
+  });
+
+  it("does nothing without a copy", async () => {
+    await updateCached<number[]>("absent", (rows) => rows);
+
+    expect(store.has("cache:absent")).toBe(false);
+  });
+
+  it("never throws when the copy is unreadable", async () => {
+    store.set("cache:bad", { key: "cache:bad", value: "{not json" });
+
+    await expect(updateCached("bad", (value) => value)).resolves.toBeUndefined();
+    expect(store.get("cache:bad")?.value).toBe("{not json");
   });
 });
