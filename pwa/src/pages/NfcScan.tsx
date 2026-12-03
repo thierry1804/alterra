@@ -1,5 +1,6 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isOwnedByCurrentUser } from "../lib/local-owner";
 import PageHeader from "../components/ui/PageHeader";
 import { cn } from "../lib/cn";
 import { IconCheck, IconPresence } from "../components/icons";
@@ -59,7 +60,12 @@ export default function NfcScan() {
     }, [user?.teamId]) ?? [];
 
   const todayLogsResult = useLiveQuery(
-    () => db.presenceLog.where("date").equals(new Date().toISOString().slice(0, 10)).toArray(),
+    () =>
+      db.presenceLog
+        .where("date")
+        .equals(new Date().toISOString().slice(0, 10))
+        .filter(isOwnedByCurrentUser)
+        .toArray(),
     [],
   );
 

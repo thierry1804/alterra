@@ -1,6 +1,7 @@
 import { api, LONG_REQUEST_TIMEOUT_MS } from "../lib/api";
 import { db, type BadgeRecord } from "../db/db";
 import { normalizeTagId } from "../lib/nfc";
+import { isOwnedByCurrentUser } from "../lib/local-owner";
 
 export interface PresenceSyncResult {
   clientUuid: string;
@@ -45,7 +46,10 @@ export async function syncPresenceLogs(): Promise<PresenceSyncRunResult> {
   }
 
   const pending = await db.presenceLog
-    .filter((log) => !log.synced && log.status === "ok" && log.workerId !== null)
+    .filter(
+      (log) =>
+        !log.synced && log.status === "ok" && log.workerId !== null && isOwnedByCurrentUser(log),
+    )
     .toArray();
 
   if (pending.length === 0) {

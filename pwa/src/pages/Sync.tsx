@@ -1,3 +1,4 @@
+import { isOwnedByCurrentUser } from "../lib/local-owner";
 import { InstallCard } from "../components/InstallPrompt";
 import AppVersion from "../components/AppVersion";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -28,7 +29,10 @@ function logLevelClass(level: string): string {
 export default function Sync() {
   const state = useSyncState();
   const rejected =
-    useLiveQuery(() => db.pointages.where("status").equals("rejected").toArray(), []) ?? [];
+    useLiveQuery(
+      () => db.pointages.where("status").equals("rejected").filter(isOwnedByCurrentUser).toArray(),
+      [],
+    ) ?? [];
   const [busy, setBusy] = useState(false);
 
   const pendingTotal = state.pendingCount + state.syncingCount;

@@ -37,6 +37,8 @@ export interface PointagePending {
   status: PointageLocalStatus;
   reason?: string;
   photoKey?: string;
+  /** Auteur de la saisie (voir lib/local-owner.ts). */
+  userId?: string;
 }
 
 export interface PointageSynced {
@@ -44,6 +46,8 @@ export interface PointageSynced {
   id: string;
   workerId: string;
   date: string;
+  /** Auteur du pointage : seul lui peut rattacher la photo restante. */
+  userId?: string;
 }
 
 export interface MediaRecord {
@@ -126,6 +130,8 @@ export interface PresenceLogRecord {
   source: PresenceSource;
   status: PresenceLogStatus;
   synced: boolean;
+  /** Auteur de la saisie (voir lib/local-owner.ts). */
+  userId?: string;
 }
 
 export interface BiometricTemplateRecord {
@@ -143,6 +149,8 @@ export interface BiometricOfflineCheckRecord {
   referenceDate?: string;
   performedAt: string;
   synced: boolean;
+  /** Auteur de la vérification (voir lib/local-owner.ts). */
+  userId?: string;
 }
 
 /** @deprecated v1 — migrated to settings */

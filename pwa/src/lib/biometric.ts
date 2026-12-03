@@ -1,6 +1,7 @@
 import { api, LONG_REQUEST_TIMEOUT_MS } from "./api";
 import { db } from "../db/db";
 import { uuidv7 } from "./uuid";
+import { currentUserId, isOwnedByCurrentUser } from "./local-owner";
 
 export type BioResult = "OK" | "KO" | "DOUBT" | "UNAVAILABLE";
 
@@ -21,6 +22,7 @@ export interface OfflineBiometricCheckRecord {
   referenceDate?: string;
   performedAt: string;
   synced: boolean;
+  userId?: string;
 }
 
 export async function submitBiometricCheck(input: {
@@ -64,6 +66,7 @@ export async function queueOfflineBiometricCheck(input: {
     referenceDate: input.referenceDate,
     performedAt: input.performedAt ?? new Date().toISOString(),
     synced: false,
+    userId: currentUserId(),
   };
   await db.biometricOfflineChecks.put(record);
   return record;
@@ -77,7 +80,9 @@ export async function syncPendingOfflineBiometricChecks(): Promise<{
     return { synced: 0, rejected: 0 };
   }
 
-  const pending = await db.biometricOfflineChecks.filter((row) => !row.synced).toArray();
+  const pending = await db.biometricOfflineChecks
+    .filter((row) => !row.synced && isOwnedByCurrentUser(row))
+    .toArray();
   if (pending.length === 0) {
     return { synced: 0, rejected: 0 };
   }

@@ -12,6 +12,7 @@ import { syncPendingOfflineBiometricChecks } from "../lib/biometric";
 import { countPendingRequests, syncRequestsOutbox } from "../lib/requests-outbox";
 import { attachPointagePhoto, uploadPointagePhoto } from "../lib/pointage-photo";
 import { isNetworkError } from "../lib/offline-cache";
+import { isOwnedByCurrentUser } from "../lib/local-owner";
 
 const BATCH_SIZE = 100;
 const BACKOFF_DELAYS_MS = [1000, 2000, 5000, 15000, 60000, 300000];
@@ -30,7 +31,7 @@ const listeners = new Set<(state: SyncState) => void>();
 let cachedLog: SyncLogEntry[] = [];
 
 function toSyncPayload(pointage: PointagePending) {
-  const { status: _status, reason: _reason, ...payload } = pointage;
+  const { status: _status, reason: _reason, userId: _userId, ...payload } = pointage;
   return payload;
 }
 
@@ -68,6 +69,7 @@ async function retryPendingPhotos(): Promise<{ attached: number; lost: number }>
 
     const synced = await db.pointings_synced.get(media.clientUuid);
     if (!synced) continue; // pointage rejeté puis supprimé — plus rien à rattacher
+    if (!isOwnedByCurrentUser(synced)) continue; // photo d'un autre compte : à lui de la rattacher
 
     try {
       const photoKey = await uploadPointagePhoto(media.blob);
@@ -156,6 +158,10 @@ async function markQueueProcessing(clientUuids: string[]): Promise<void> {
   }
 }
 
+async function countOwnPointages(status: PointagePending["status"]): Promise<number> {
+  return db.pointages.where("status").equals(status).filter(isOwnedByCurrentUser).count();
+}
+
 async function buildSyncState(): Promise<SyncState> {
   const [
     pendingCount,
@@ -166,9 +172,9 @@ async function buildSyncState(): Promise<SyncState> {
     requestsPendingCount,
     lastSyncAt,
   ] = await Promise.all([
-    db.pointages.where("status").equals("local").count(),
-    db.pointages.where("status").equals("syncing").count(),
-    db.pointages.where("status").equals("rejected").count(),
+    countOwnPointages("local"),
+    countOwnPointages("syncing"),
+    countOwnPointages("rejected"),
     db.media.filter((media) => !media.uploaded).count(),
     db.syncQueue.where("status").equals("pending").count(),
     countPendingRequests(),
@@ -242,7 +248,9 @@ export async function syncNow(options?: { force?: boolean }): Promise<SyncRunRes
       );
     }
 
-    const pending = await db.pointages.where("status").equals("local").toArray();
+    const pending = (await db.pointages.where("status").equals("local").toArray()).filter(
+      isOwnedByCurrentUser,
+    );
     if (pending.length > 0) {
       await appendLog("info", `Début sync - ${pending.length} pointage(s) en attente`);
 

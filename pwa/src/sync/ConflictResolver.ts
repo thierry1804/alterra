@@ -37,6 +37,7 @@ export async function applyPointageSyncResults(
           id: result.id ?? result.clientUuid,
           workerId: pointage.workerId,
           date: pointage.date,
+          userId: pointage.userId,
         });
         await db.pointages.delete(result.clientUuid);
         await markQueueItemDone(result.clientUuid);

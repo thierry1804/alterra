@@ -1,3 +1,4 @@
+import { isOwnedByCurrentUser } from "../lib/local-owner";
 import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -65,7 +66,10 @@ export default function MyPointages() {
   const recentParcelIds = liveRecentParcelIds ?? [];
   const allActivities = useLiveQuery(() => db.activities.toArray(), []);
   const liveWorkers = useLiveQuery(() => db.workers.toArray(), []);
-  const livePending = useLiveQuery(() => db.pointages.toArray(), []);
+  const livePending = useLiveQuery(
+    async () => (await db.pointages.toArray()).filter(isOwnedByCurrentUser),
+    [],
+  );
   const liveSynced = useLiveQuery(() => db.pointings_synced.toArray(), []);
   const sync = useSyncState();
 

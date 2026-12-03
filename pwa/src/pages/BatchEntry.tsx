@@ -13,6 +13,7 @@ import { db, type ActivityRecord, type PointagePending, type WorkerRecord } from
 import { useAuth } from "../hooks/useAuth";
 import { getDaySession, type DaySession } from "../lib/day-session";
 import { uuidv7 } from "../lib/uuid";
+import { currentUserId } from "../lib/local-owner";
 import { syncNow, enqueuePointageSync } from "../sync/SyncManager";
 
 function emptyRowValue(defaultQuantity: number): WorkerRowValue {
@@ -181,6 +182,7 @@ export default function BatchEntry() {
             date: session.date,
             createdByClientAt: nowIso,
             status: "local",
+            userId: currentUserId(),
           };
 
           await db.pointages.add(pointage);

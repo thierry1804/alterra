@@ -2,6 +2,7 @@ import { db, type BadgeRecord, type PresenceLogRecord, type WorkerRecord } from 
 import { todayIsoDate } from "./day-session";
 import { normalizeTagId } from "./nfc";
 import { uuidv7 } from "./uuid";
+import { currentUserId, isOwnedByCurrentUser } from "./local-owner";
 
 export type PresenceSource = "NFC" | "MANUAL";
 export type PresenceLogStatus = "ok" | "unknown";
@@ -56,6 +57,7 @@ export async function logPresenceEntry(input: {
     source: input.source,
     status: input.status,
     synced: false,
+    userId: currentUserId(),
   };
 
   await db.presenceLog.put(record);
@@ -64,7 +66,9 @@ export async function logPresenceEntry(input: {
 
 export async function listTodayPresenceLogs(): Promise<PresenceLogRecord[]> {
   const date = todayIsoDate();
-  const rows = await db.presenceLog.where("date").equals(date).toArray();
+  const rows = (await db.presenceLog.where("date").equals(date).toArray()).filter(
+    isOwnedByCurrentUser,
+  );
   return rows.sort((a, b) => b.arrivalTime.localeCompare(a.arrivalTime));
 }
 
