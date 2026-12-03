@@ -1,6 +1,7 @@
 import { api } from "../lib/api";
 import {
   db,
+  getSetting,
   setSetting,
   type ActivityRecord,
   type BadgeRecord,
@@ -10,6 +11,7 @@ import {
 } from "../db/db";
 import { SETTING_GEO_SYNCED_AT, SETTING_REFERENTIALS_SYNCED_AT } from "../lib/day-session";
 import { normalizeTagId } from "../lib/nfc";
+import { dedupeInFlight } from "../lib/in-flight";
 
 interface ApiWorker {
   id: string;
@@ -41,10 +43,40 @@ export interface ReferentialSyncResult {
   parcelles: number;
 }
 
-export async function syncReferentials(options: {
+export const REFERENTIALS_MAX_AGE_MS = 10 * 60_000;
+
+export interface ReferentialSyncOptions {
   siteId?: string | null;
   teamId?: string | null;
-}): Promise<ReferentialSyncResult> {
+}
+
+export function isReferentialSyncDue(input: {
+  workerCount: number;
+  syncedAt: string | undefined;
+  now: number;
+}): boolean {
+  if (input.workerCount === 0 || !input.syncedAt) return true;
+  const age = input.now - new Date(input.syncedAt).getTime();
+  return !(age >= 0 && age < REFERENTIALS_MAX_AGE_MS);
+}
+
+export async function refreshReferentialsIfDue(
+  options: ReferentialSyncOptions,
+): Promise<ReferentialSyncResult | null> {
+  if (!navigator.onLine) return null;
+  const [workerCount, syncedAt] = await Promise.all([
+    db.workers.count(),
+    getSetting(SETTING_REFERENTIALS_SYNCED_AT),
+  ]);
+  if (!isReferentialSyncDue({ workerCount, syncedAt, now: Date.now() })) return null;
+  try {
+    return await syncReferentials(options);
+  } catch {
+    return null;
+  }
+}
+
+async function runReferentialSync(options: ReferentialSyncOptions): Promise<ReferentialSyncResult> {
   if (!navigator.onLine) {
     return {
       workers: await db.workers.count(),
@@ -189,3 +221,8 @@ export async function syncReferentials(options: {
     parcelles: parcelles.length,
   };
 }
+
+export const syncReferentials = dedupeInFlight(
+  (options: ReferentialSyncOptions) => `${options.siteId ?? ""}|${options.teamId ?? ""}`,
+  runReferentialSync,
+);

@@ -11,11 +11,13 @@ import MoreSheet from "./nav/MoreSheet";
 import NotificationBell from "./notifications/NotificationBell";
 import { navForUser } from "./nav/nav-config";
 import { useOpenClarificationsCount } from "../hooks/useOpenClarificationsCount";
+import { useReferentialBootstrap } from "../hooks/useReferentialBootstrap";
 
 export default function AppShell() {
   const { user, logout } = useAuth();
   const { appName, iconUrl } = useAppSettings();
   const location = useLocation();
+  useReferentialBootstrap();
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
