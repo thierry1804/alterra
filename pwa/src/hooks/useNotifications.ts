@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "./useAuth";
+import { STALE_AFTER_MS, cachedFetch, isNetworkError } from "../lib/offline-cache";
 import {
   fetchNotifications,
   fetchUnreadCount,
@@ -22,7 +23,8 @@ export function useUnreadNotificationCount(): number {
       return;
     }
     try {
-      setCount(await fetchUnreadCount());
+      const { data } = await cachedFetch(`unread-count:${user.id}`, fetchUnreadCount);
+      setCount(data);
     } catch {
       // prochain poll
     }
@@ -54,40 +56,77 @@ export function useUnreadNotificationCount(): number {
   return count;
 }
 
+type NotificationPage = Awaited<ReturnType<typeof fetchNotifications>>;
+
 export function useNotificationList() {
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   const load = useCallback(
-    async (cursor?: string) => {
-      if (!isAuthenticated) {
+    async (cursor?: string, opts?: { silent?: boolean }) => {
+      if (!isAuthenticated || !user) {
         setItems([]);
         setLoading(false);
         return;
       }
-      setLoading(true);
-      setError(null);
+      if (!opts?.silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
-        const page = await fetchNotifications(cursor);
-        setItems((prev) => (cursor ? [...prev, ...page.data] : page.data));
-        setNextCursor(page.nextCursor);
-        setHasMore(page.hasMore);
-      } catch {
-        setError("Impossible de charger les notifications.");
+        if (cursor) {
+          const page = await fetchNotifications(cursor);
+          setItems((prev) => [...prev, ...page.data]);
+          setNextCursor(page.nextCursor);
+          setHasMore(page.hasMore);
+          return;
+        }
+        const applyFirstPage = (page: NotificationPage) => {
+          setItems(page.data);
+          setNextCursor(page.nextCursor);
+          setHasMore(page.hasMore);
+        };
+        const {
+          data: page,
+          stale: isStale,
+          slow,
+        } = await cachedFetch(`notifications:${user.id}`, () => fetchNotifications(), {
+          staleAfterMs: STALE_AFTER_MS,
+          onFresh: (fresh) => {
+            applyFirstPage(fresh);
+            setStale(false);
+          },
+        });
+        if (opts?.silent && slow) return;
+        applyFirstPage(page);
+        setStale(isStale);
+        setUnavailable(false);
+      } catch (err) {
+        if (isNetworkError(err) && !cursor) {
+          setUnavailable(true);
+        } else if (!opts?.silent) {
+          setError(
+            isNetworkError(err)
+              ? "Pas de réseau : la suite s'affichera dès le retour du réseau."
+              : "Impossible de charger les notifications.",
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!opts?.silent) setLoading(false);
       }
     },
-    [isAuthenticated],
+    [isAuthenticated, user],
   );
 
   useEffect(() => {
     void load();
-    const onUpdate = () => void load();
+    const onUpdate = () => void load(undefined, { silent: true });
     window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdate);
     return () => {
       window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, onUpdate);
@@ -95,15 +134,24 @@ export function useNotificationList() {
   }, [load]);
 
   const markRead = useCallback(async (id: string) => {
-    const updated = await markNotificationRead(id);
-    setItems((prev) => prev.map((n) => (n.id === id ? updated : n)));
+    try {
+      const updated = await markNotificationRead(id);
+      setItems((prev) => prev.map((n) => (n.id === id ? updated : n)));
+    } catch (err) {
+      if (!isNetworkError(err)) throw err;
+    }
   }, []);
 
   const markAll = useCallback(async () => {
-    await markAllNotificationsRead();
-    setItems((prev) =>
-      prev.map((n) => (n.readAt ? n : { ...n, readAt: new Date().toISOString() })),
-    );
+    try {
+      await markAllNotificationsRead();
+      setItems((prev) =>
+        prev.map((n) => (n.readAt ? n : { ...n, readAt: new Date().toISOString() })),
+      );
+    } catch (err) {
+      if (!isNetworkError(err)) throw err;
+      setError("Pas de réseau : « Tout lire » sera possible dès le retour du réseau.");
+    }
   }, []);
 
   return {
@@ -111,6 +159,8 @@ export function useNotificationList() {
     loading,
     error,
     hasMore,
+    stale,
+    unavailable,
     nextCursor,
     loadMore: () => (nextCursor ? load(nextCursor) : undefined),
     refresh: () => load(),

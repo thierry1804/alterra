@@ -6,6 +6,10 @@ import {
   precacheAndRoute,
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
+import { StaleWhileRevalidate } from "workbox-strategies";
+import { ExpirationPlugin } from "workbox-expiration";
+import { CacheableResponsePlugin } from "workbox-cacheable-response";
+import { isBrandingAsset } from "./lib/branding-assets";
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -28,6 +32,17 @@ cleanupOutdatedCaches();
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL("/index.html"), {
     denylist: [/^\/api\//, /^\/socket\.io/],
+  }),
+);
+
+registerRoute(
+  ({ url }) => isBrandingAsset(url.pathname),
+  new StaleWhileRevalidate({
+    cacheName: "alterra-branding",
+    plugins: [
+      new CacheableResponsePlugin({ statuses: [200] }),
+      new ExpirationPlugin({ maxEntries: 16, maxAgeSeconds: 30 * 24 * 60 * 60 }),
+    ],
   }),
 );
 

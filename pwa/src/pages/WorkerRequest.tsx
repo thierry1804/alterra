@@ -1,7 +1,7 @@
 import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { cachedFetch } from "../lib/offline-cache";
+import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
 import { newClientUuid, submitOrQueue } from "../lib/requests-outbox";
 import { useQueuedRequests } from "../hooks/useQueuedRequests";
 import QueuedRequestCard from "../components/requests/QueuedRequestCard";
@@ -61,13 +61,24 @@ export default function WorkerRequest() {
     setLoading(true);
     setError(null);
     try {
-      const { data, stale: isStale } = await cachedFetch("worker-requests", async () => {
-        const [workerRequests, teamsResponse] = await Promise.all([
-          fetchAllWorkerRequests(),
-          api.get<{ data: TeamSummary[] }>("/teams", { params: { active: "true" } }),
-        ]);
-        return { requests: workerRequests, teams: teamsResponse.data.data };
-      });
+      const { data, stale: isStale } = await cachedFetch(
+        "worker-requests",
+        async () => {
+          const [workerRequests, teamsResponse] = await Promise.all([
+            fetchAllWorkerRequests(),
+            api.get<{ data: TeamSummary[] }>("/teams", { params: { active: "true" } }),
+          ]);
+          return { requests: workerRequests, teams: teamsResponse.data.data };
+        },
+        {
+          staleAfterMs: STALE_AFTER_MS,
+          onFresh: (fresh) => {
+            setRequests(fresh.requests);
+            setTeams(fresh.teams);
+            setStale(false);
+          },
+        },
+      );
       setRequests(data.requests);
       setTeams(data.teams);
       setStale(isStale);

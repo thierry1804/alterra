@@ -1,7 +1,8 @@
 import { useUnsavedWork } from "../lib/unsaved-work";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useAuth } from "../hooks/useAuth";
+import { useSyncState } from "../hooks/useSyncState";
 import { api } from "../lib/api";
 import { db } from "../db/db";
 import {
@@ -13,6 +14,8 @@ import {
   type WorkerSummary,
 } from "../lib/pointages";
 import { uploadPointagePhoto } from "../lib/pointage-photo";
+import { STALE_AFTER_MS, cachedFetch, isNetworkError } from "../lib/offline-cache";
+import { buildLocalRows, listAvailableDates, missingWorkerIds } from "../lib/my-pointages";
 import { workflowErrorMessage } from "../lib/workflows";
 import PhotoCapture from "../components/pointage/PhotoCapture";
 import Button from "../components/ui/Button";
@@ -60,9 +63,18 @@ export default function MyPointages() {
 
   const liveRecentParcelIds = useLiveQuery(() => getRecentParcelIds(), []);
   const recentParcelIds = liveRecentParcelIds ?? [];
+  const allActivities = useLiveQuery(() => db.activities.toArray(), []);
+  const liveWorkers = useLiveQuery(() => db.workers.toArray(), []);
+  const livePending = useLiveQuery(() => db.pointages.toArray(), []);
+  const liveSynced = useLiveQuery(() => db.pointings_synced.toArray(), []);
+  const sync = useSyncState();
 
   const [pointages, setPointages] = useState<Pointage[]>([]);
-  const [workersMap, setWorkersMap] = useState<Map<string, WorkerSummary>>(new Map());
+  const [extraWorkers, setExtraWorkers] = useState<Map<string, WorkerSummary>>(new Map());
+  const [source, setSource] = useState<"fresh" | "stale" | "unavailable">("fresh");
+  const hasLoaded = useRef(false);
+  const inFlight = useRef(false);
+  const requestedWorkers = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -76,25 +88,36 @@ export default function MyPointages() {
   const loadData = useCallback(
     async (opts?: { silent?: boolean }) => {
       if (!user) return;
+      if (opts?.silent && inFlight.current) return;
+      inFlight.current = true;
       if (!opts?.silent) {
         setLoading(true);
         setError(null);
       }
       try {
-        const rows = await fetchMyPointages(user.id);
+        const {
+          data: rows,
+          stale,
+          slow,
+        } = await cachedFetch(`my-pointages:${user.id}`, () => fetchMyPointages(user.id), {
+          staleAfterMs: STALE_AFTER_MS,
+          onFresh: (fresh) => {
+            setPointages(fresh);
+            setSource("fresh");
+          },
+        });
+        if (opts?.silent && slow) return;
+        hasLoaded.current = true;
         setPointages(rows);
-
-        const workerIds = [...new Set(rows.map((p) => p.workerId))];
-        const workers = await Promise.all(
-          workerIds.map((id) => api.get<WorkerSummary>(`/workers/${id}`).then((r) => r.data)),
-        );
-        setWorkersMap(new Map(workers.map((w) => [w.id, w])));
+        setSource(stale ? "stale" : "fresh");
       } catch (err) {
-        // En repoll silencieux, on n'affiche pas d'erreur — la prochaine tentative réessaiera.
-        if (!opts?.silent) {
+        if (isNetworkError(err)) {
+          setSource(hasLoaded.current ? "stale" : "unavailable");
+        } else if (!opts?.silent) {
           setError(workflowErrorMessage(err, "Chargement de vos pointages échoué."));
         }
       } finally {
+        inFlight.current = false;
         if (!opts?.silent) setLoading(false);
       }
     },
@@ -110,22 +133,73 @@ export default function MyPointages() {
     const interval = setInterval(() => void loadData({ silent: true }), 20_000);
     const onFocus = () => void loadData({ silent: true });
     window.addEventListener("focus", onFocus);
+    window.addEventListener(POINTAGES_UPDATED_EVENT, onFocus);
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener(POINTAGES_UPDATED_EVENT, onFocus);
     };
   }, [loadData]);
+
+  const previousSync = useRef({ online: sync.online, pendingCount: sync.pendingCount });
+  useEffect(() => {
+    const previous = previousSync.current;
+    previousSync.current = { online: sync.online, pendingCount: sync.pendingCount };
+    if ((!previous.online && sync.online) || sync.pendingCount < previous.pendingCount) {
+      void loadData({ silent: true });
+    }
+  }, [sync.online, sync.pendingCount, loadData]);
+
+  const workersMap = useMemo(() => {
+    const map = new Map<string, { firstName: string; lastName: string }>(extraWorkers);
+    for (const worker of liveWorkers ?? []) map.set(worker.id, worker);
+    return map;
+  }, [extraWorkers, liveWorkers]);
+
+  useEffect(() => {
+    if (liveWorkers === undefined) return;
+    const known = new Map(liveWorkers.map((worker) => [worker.id, worker]));
+    const missing = missingWorkerIds(
+      pointages.map((pointage) => pointage.workerId),
+      known,
+    ).filter((id) => !requestedWorkers.current.has(id));
+    if (missing.length === 0) return;
+    missing.forEach((id) => requestedWorkers.current.add(id));
+    void Promise.allSettled(
+      missing.map((id) => api.get<WorkerSummary>(`/workers/${id}`).then((r) => r.data)),
+    ).then((results) => {
+      const found = results.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      if (found.length > 0) {
+        setExtraWorkers(
+          (current) => new Map([...current, ...found.map((w) => [w.id, w] as const)]),
+        );
+      }
+    });
+  }, [pointages, liveWorkers]);
 
   const activitiesMap = useMemo(() => new Map(activities.map((a) => [a.id, a])), [activities]);
 
   // Dates ayant au moins un pointage, les plus récentes d'abord — la plus récente est la sélection
   // par défaut (dernière date avec pointage), sans jamais proposer une date vide.
+  const localRows = useMemo(
+    () =>
+      buildLocalRows(
+        livePending ?? [],
+        new Set((liveSynced ?? []).map((row) => row.clientUuid)),
+        new Map((allActivities ?? []).map((activity) => [activity.id, activity])),
+      ),
+    [livePending, liveSynced, allActivities],
+  );
+
   const availableDates = useMemo(
     () =>
-      Array.from(new Set(pointages.map((p) => p.date.slice(0, 10)))).sort((a, b) =>
-        b.localeCompare(a),
+      listAvailableDates(
+        pointages.map((p) => p.date),
+        localRows,
       ),
-    [pointages],
+    [pointages, localRows],
   );
 
   useEffect(() => {
@@ -137,6 +211,12 @@ export default function MyPointages() {
   const visiblePointages = useMemo(
     () => (dateFilter ? pointages.filter((p) => p.date.slice(0, 10) === dateFilter) : pointages),
     [pointages, dateFilter],
+  );
+
+  const visibleLocalRows = useMemo(
+    () =>
+      dateFilter ? localRows.filter((row) => row.date.slice(0, 10) === dateFilter) : localRows,
+    [localRows, dateFilter],
   );
 
   function formatDateLong(value: string): string {
@@ -252,15 +332,31 @@ export default function MyPointages() {
         </div>
       )}
 
-      {visiblePointages.length > 0 && (
+      {source === "stale" && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Hors connexion : liste enregistrée sur cet appareil, mise à jour dès le retour du réseau.
+        </p>
+      )}
+      {source === "unavailable" && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Hors connexion : l&apos;historique n&apos;est pas encore enregistré sur cet appareil. Vos
+          saisies en attente restent visibles.
+        </p>
+      )}
+
+      {visiblePointages.length + visibleLocalRows.length > 0 && (
         <div className="rounded-2xl bg-brand-tint p-4">
           <p className="text-xs font-semibold text-brand">
             {visiblePointages.filter((row) => row.status === "VALIDATED").length} validé(s) sur{" "}
-            {visiblePointages.length}
+            {visiblePointages.length + visibleLocalRows.length}
           </p>
           <p className="alterra-display alterra-num text-3xl font-extrabold text-brand">
             {formatPointageAmount(
-              visiblePointages.reduce((total, row) => total + Number(row.amount), 0),
+              visiblePointages.reduce((total, row) => total + Number(row.amount), 0) +
+                visibleLocalRows.reduce(
+                  (total, row) => total + (row.state === "pending" ? (row.amount ?? 0) : 0),
+                  0,
+                ),
             )}
           </p>
         </div>
@@ -277,12 +373,49 @@ export default function MyPointages() {
         </p>
       )}
 
-      {pointages.length === 0 ? (
-        <EmptyHint>Aucun pointage saisi pour le moment.</EmptyHint>
-      ) : visiblePointages.length === 0 ? (
+      {pointages.length === 0 && localRows.length === 0 ? (
+        <EmptyHint>
+          {source === "unavailable"
+            ? "Historique indisponible hors connexion."
+            : "Aucun pointage saisi pour le moment."}
+        </EmptyHint>
+      ) : visiblePointages.length === 0 && visibleLocalRows.length === 0 ? (
         <EmptyHint>Aucun pointage pour cette date.</EmptyHint>
       ) : (
         <ul className="space-y-2">
+          {visibleLocalRows.map((row) => {
+            const worker = workersMap.get(row.workerId);
+            const activity = activitiesMap.get(row.subActivityId);
+            const rejected = row.state === "rejected";
+            return (
+              <li key={row.key} className="rounded-2xl border border-zinc-200 bg-white p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-zinc-900">
+                      {worker ? `${worker.firstName} ${worker.lastName}` : row.workerId}
+                    </p>
+                    <p className="text-xs text-zinc-600">
+                      {activity?.label ?? row.subActivityId} · {formatDate(row.date)}
+                      {row.amount === null ? "" : ` · ${formatPointageAmount(row.amount)}`}
+                    </p>
+                    {rejected && row.reason && (
+                      <p className="mt-1 text-xs text-red-700">Rejet : {row.reason}</p>
+                    )}
+                  </div>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium",
+                      rejected
+                        ? "border-red-200 bg-red-50 text-red-800"
+                        : "border-amber-200 bg-amber-50 text-amber-900",
+                    )}
+                  >
+                    {rejected ? "Rejeté à l'envoi" : "À envoyer"}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
           {visiblePointages.map((pointage) => {
             const worker = workersMap.get(pointage.workerId);
             const activity = activitiesMap.get(pointage.subActivityId);

@@ -2,7 +2,7 @@ import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { fetchAllCursorPages } from "../lib/pagination";
-import { cachedFetch } from "../lib/offline-cache";
+import { STALE_AFTER_MS, cachedFetch } from "../lib/offline-cache";
 import { newClientUuid, submitOrQueue } from "../lib/requests-outbox";
 import { useQueuedRequests } from "../hooks/useQueuedRequests";
 import QueuedRequestCard from "../components/requests/QueuedRequestCard";
@@ -70,7 +70,13 @@ export default function ActivityRequest() {
     setLoading(true);
     setError(null);
     try {
-      const result = await cachedFetch("activity-requests", () => fetchAllActivityRequests());
+      const result = await cachedFetch("activity-requests", () => fetchAllActivityRequests(), {
+        staleAfterMs: STALE_AFTER_MS,
+        onFresh: (fresh) => {
+          setRequests(fresh);
+          setStale(false);
+        },
+      });
       setRequests(result.data);
       setStale(result.stale);
     } catch (err) {

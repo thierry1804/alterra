@@ -16,7 +16,8 @@ function formatWhen(iso: string): string {
 }
 
 export default function Notifications() {
-  const { items, loading, error, hasMore, loadMore, markRead, markAll } = useNotificationList();
+  const { items, loading, error, hasMore, stale, unavailable, loadMore, markRead, markAll } =
+    useNotificationList();
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [pushBusy, setPushBusy] = useState(false);
 
@@ -47,7 +48,13 @@ export default function Notifications() {
         title="Notifications"
         subtitle="Mises à jour en temps réel."
         action={
-          <Button type="button" variant="outline" size="sm" onClick={() => void markAll()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={stale || unavailable}
+            onClick={() => void markAll()}
+          >
             Tout lire
           </Button>
         }
@@ -71,9 +78,21 @@ export default function Notifications() {
         </div>
       )}
 
+      {stale && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Hors connexion : notifications enregistrées sur cet appareil.
+        </p>
+      )}
+
+      {unavailable && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Hors connexion : les notifications ne sont pas encore enregistrées sur cet appareil.
+        </p>
+      )}
+
       {error && <p className="text-sm text-red-700">{error}</p>}
 
-      {items.length === 0 ? (
+      {items.length === 0 && unavailable ? null : items.length === 0 ? (
         <EmptyHint>
           <p className="font-medium text-zinc-800">Aucune notification</p>
           <p className="mt-1">Les alertes métier apparaîtront ici.</p>
@@ -120,7 +139,7 @@ export default function Notifications() {
         </ul>
       )}
 
-      {hasMore && (
+      {hasMore && !stale && (
         <div className="mt-3 flex justify-center">
           <Button type="button" variant="outline" onClick={() => void loadMore()}>
             Voir plus
