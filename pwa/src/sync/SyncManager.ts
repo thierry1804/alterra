@@ -11,6 +11,7 @@ import { syncPresenceLogs } from "./PresenceSync";
 import { syncPendingOfflineBiometricChecks } from "../lib/biometric";
 import { countPendingRequests, syncRequestsOutbox } from "../lib/requests-outbox";
 import { attachPointagePhoto, uploadPointagePhoto } from "../lib/pointage-photo";
+import { isNetworkError } from "../lib/offline-cache";
 
 const BATCH_SIZE = 100;
 const BACKOFF_DELAYS_MS = [1000, 2000, 5000, 15000, 60000, 300000];
@@ -273,8 +274,15 @@ export async function syncNow(options?: { force?: boolean }): Promise<SyncRunRes
           consecutiveFailures++;
           await revertChunkToLocal(chunk);
 
-          const message = error instanceof Error ? error.message : "Erreur réseau";
-          await appendLog("error", `Batch échoué - ${message}`);
+          if (isNetworkError(error)) {
+            await appendLog(
+              "info",
+              `Pas de réseau - ${chunk.length} pointage(s) enregistré(s) sur le téléphone, envoi dès le retour du réseau`,
+            );
+          } else {
+            const message = error instanceof Error ? error.message : "Erreur inconnue";
+            await appendLog("error", `Envoi échoué - ${message}`);
+          }
 
           if (!options?.force && consecutiveFailures <= BACKOFF_DELAYS_MS.length) {
             await new Promise((resolve) =>
