@@ -1,3 +1,5 @@
+import { InstallCard } from "../components/InstallPrompt";
+import AppVersion from "../components/AppVersion";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
 import Button from "../components/ui/Button";
@@ -166,6 +168,9 @@ export default function Sync() {
           ))}
         </ul>
       </section>
+
+      <InstallCard />
+      <AppVersion />
 
       <StickyAction>
         <Button

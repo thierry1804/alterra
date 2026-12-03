@@ -9,10 +9,17 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 
 declare let self: ServiceWorkerGlobalScope;
 
-// Sans ça, un nouveau build reste bloqué en "waiting" tant qu'un onglet reste ouvert : les
-// utilisateurs ne reçoivent jamais la mise à jour (centre de notifications, photo de réponse —
-// bug observé en prod). registerType: "autoUpdate" côté client suppose ce comportement.
-self.skipWaiting();
+// Une nouvelle version attend l'accord de l'utilisateur (bandeau « Mettre à jour ») pour ne jamais
+// recharger l'écran au milieu d'une saisie. Exception : les versions installées avant ce bandeau ne
+// savent pas le demander ; sans activation immédiate elles resteraient bloquées sur l'ancien build.
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.has("update-prompt").then((canPrompt) => (canPrompt ? undefined : self.skipWaiting())),
+  );
+});
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
+});
 clientsClaim();
 
 precacheAndRoute(self.__WB_MANIFEST);

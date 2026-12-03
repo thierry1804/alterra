@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { cachedFetch } from "../lib/offline-cache";
@@ -51,6 +52,10 @@ export default function WorkerRequest() {
   const queued = useQueuedRequests(["worker"]);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
+
+  useUnsavedWork(
+    !!(firstName || lastName || mvolaNumber || cinNumber || justification || photoBlob),
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);

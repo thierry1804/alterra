@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { fetchAllCursorPages } from "../lib/pagination";
@@ -62,6 +63,8 @@ export default function ActivityRequest() {
   const [tab, setTab] = useState<"new" | "list">("new");
   const [stale, setStale] = useState(false);
   const queued = useQueuedRequests(["activity"]);
+
+  useUnsavedWork(!!(proposedLabel || proposedRate || justification));
 
   const loadRequests = useCallback(async () => {
     setLoading(true);

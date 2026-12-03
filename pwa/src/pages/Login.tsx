@@ -1,3 +1,4 @@
+import { InstallBanner } from "../components/InstallPrompt";
 import { FormEvent, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { isAxiosError } from "axios";
@@ -79,6 +80,8 @@ export default function Login() {
               </p>
             </div>
           </div>
+
+          <InstallBanner className="rounded-xl border" />
 
           <form onSubmit={onSubmit} className="space-y-4">
             {error && (

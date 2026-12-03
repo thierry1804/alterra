@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -103,6 +104,10 @@ export default function ClarificationRequest() {
   const [answerDrafts, setAnswerDrafts] = useState<
     Record<string, { text: string; previewUrl: string | null; blob: Blob | null }>
   >({});
+
+  useUnsavedWork(
+    !!question || Object.values(answerDrafts).some((draft) => !!draft.text || draft.blob !== null),
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);

@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useAuth } from "../hooks/useAuth";
@@ -69,6 +70,8 @@ export default function MyPointages() {
   const [drafts, setDrafts] = useState<Record<string, EditDraft>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState<string | null>(null);
+
+  useUnsavedWork(Object.keys(drafts).length > 0);
 
   const loadData = useCallback(
     async (opts?: { silent?: boolean }) => {

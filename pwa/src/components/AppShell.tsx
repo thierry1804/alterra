@@ -1,3 +1,4 @@
+import { InstallBanner } from "./InstallPrompt";
 import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
@@ -8,6 +9,7 @@ import RejectedBanner from "./sync/RejectedBanner";
 import ClarificationBanner from "./sync/ClarificationBanner";
 import BottomNav from "./nav/BottomNav";
 import MoreSheet from "./nav/MoreSheet";
+import UpdateBanner from "./UpdateBanner";
 import NotificationBell from "./notifications/NotificationBell";
 import { navForUser } from "./nav/nav-config";
 import { useOpenClarificationsCount } from "../hooks/useOpenClarificationsCount";
@@ -55,6 +57,8 @@ export default function AppShell() {
           </button>
         </div>
         <div className="alterra-rule h-0.5" aria-hidden="true" />
+        <UpdateBanner />
+        <InstallBanner />
         <SyncStatusBar />
         <RejectedBanner />
         <ClarificationBanner />

@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "../lib/unsaved-work";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useNavigate } from "react-router-dom";
@@ -95,6 +96,13 @@ export default function BatchEntry() {
     });
     return { count, totalAmount };
   }, [activity, rowValues, workers]);
+
+  useUnsavedWork(
+    !!session &&
+      Object.values(rowValues).some(
+        (row) => row.photoBlob !== null || row.quantity !== String(session.defaultQuantity),
+      ),
+  );
 
   function applyDefaultToAll() {
     if (!session) return;

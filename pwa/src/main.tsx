@@ -1,11 +1,13 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { registerSW } from "virtual:pwa-register";
 import App from "./App";
+import { initAppUpdate } from "./lib/app-update";
+import { initInstallPrompt } from "./lib/install-prompt";
 import "@fontsource-variable/bricolage-grotesque/wght.css";
 import "./index.css";
 
-registerSW({ immediate: true });
+initAppUpdate();
+initInstallPrompt();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

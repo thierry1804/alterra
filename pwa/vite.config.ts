@@ -31,6 +31,7 @@ const securityHeaders = {
 };
 
 export default defineConfig({
+  define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),
@@ -38,7 +39,7 @@ export default defineConfig({
       strategies: "injectManifest",
       srcDir: "src",
       filename: "sw.ts",
-      registerType: "autoUpdate",
+      registerType: "prompt",
       includeAssets: ["icons/icon-192.svg", "icons/icon-512.svg"],
       manifest: false,
       injectManifest: {

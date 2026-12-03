@@ -1,3 +1,4 @@
+import { useUnsavedWork } from "../lib/unsaved-work";
 import { useCallback, useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import { cn } from "../lib/cn";
@@ -71,6 +72,8 @@ export default function DailyClose() {
       setSignatureText(`${user.firstName} ${user.lastName}`.trim());
     }
   }, [user]);
+
+  useUnsavedWork(!!signatureText && !jobStatus);
 
   const loadPreview = useCallback(async () => {
     setLoading(true);
