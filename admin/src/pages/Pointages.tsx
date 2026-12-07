@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { Camera, ClipboardList, Eye, Check, X as XIcon, Download } from "lucide-react";
 import { api } from "../lib/api";
+import { useCan } from "../hooks/useCan";
 import { cn } from "../lib/utils";
 import { useSiteScope } from "../lib/site-scope";
 import type { Pointage, PointageStatus } from "../lib/pointages";
@@ -42,6 +43,9 @@ import {
 import { TableQueryError } from "../components/ui/QueryError";
 
 export default function PointagesPage() {
+  const can = useCan();
+  const canSeeAmounts = can("pointage:voir_montants");
+  const columnCount = canSeeAmounts ? 10 : 9;
   const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
@@ -192,7 +196,9 @@ export default function PointagesPage() {
           { header: "Activité", accessor: (p) => activityLabel(p.subActivityId) },
           { header: "Zone / parcelle", accessor: (p) => parcelleLabel(p.parcelle) },
           { header: "Quantité", accessor: (p) => Number(p.quantity) },
-          { header: "Montant (Ar)", accessor: (p) => Number(p.amount) },
+          ...(canSeeAmounts
+            ? [{ header: "Montant (Ar)", accessor: (p: Pointage) => Number(p.amount) }]
+            : []),
           { header: "Statut", accessor: (p) => POINTAGE_STATUS_LABELS[p.status] },
         ],
         "pointages",
@@ -250,11 +256,17 @@ export default function PointagesPage() {
         description={
           <>
             <span className="alterra-num font-semibold text-zinc-900">{pointages.length}</span>{" "}
-            pointage(s) affiché(s) ·{" "}
-            <span className="alterra-num font-semibold text-zinc-900">
-              {pointages.reduce((sum, row) => sum + Number(row.amount), 0).toLocaleString("fr-MG")}{" "}
-              Ar
-            </span>
+            pointage(s) affiché(s)
+            {canSeeAmounts && (
+              <>
+                {" · "}
+                <span className="alterra-num font-semibold text-zinc-900">
+                  {formatPointageAmount(
+                    pointages.reduce((sum, row) => sum + Number(row.amount), 0),
+                  )}
+                </span>
+              </>
+            )}
           </>
         }
         action={
@@ -406,14 +418,16 @@ export default function PointagesPage() {
                 currentDir={sortDir}
                 onSort={toggleSort}
               />
-              <SortableHead
-                sortKey="amount"
-                label="Montant"
-                numeric
-                currentKey={sortKey}
-                currentDir={sortDir}
-                onSort={toggleSort}
-              />
+              {canSeeAmounts && (
+                <SortableHead
+                  sortKey="amount"
+                  label="Montant"
+                  numeric
+                  currentKey={sortKey}
+                  currentDir={sortDir}
+                  onSort={toggleSort}
+                />
+              )}
               <TableHead>Bio</TableHead>
               <SortableHead
                 sortKey="status"
@@ -426,10 +440,10 @@ export default function PointagesPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {pointagesQuery.isLoading && <TableRowsSkeleton rows={8} cols={10} />}
+            {pointagesQuery.isLoading && <TableRowsSkeleton rows={8} cols={columnCount} />}
             {pointagesQuery.isError && (
               <TableQueryError
-                colSpan={10}
+                colSpan={columnCount}
                 what="les pointages"
                 onRetry={() => void pointagesQuery.refetch()}
               />
@@ -484,9 +498,11 @@ export default function PointagesPage() {
                     )}
                   </TableCell>
                   <TableCell numeric>{pointage.quantity}</TableCell>
-                  <TableCell numeric className="font-medium text-zinc-900">
-                    {formatPointageAmount(pointage.amount)}
-                  </TableCell>
+                  {canSeeAmounts && (
+                    <TableCell numeric className="font-medium text-zinc-900">
+                      {formatPointageAmount(pointage.amount)}
+                    </TableCell>
+                  )}
                   <TableCell>
                     {pointage.bioCheck ? (
                       <Badge variant={pointage.bioCheck.result === "OK" ? "success" : "warning"}>
@@ -515,7 +531,7 @@ export default function PointagesPage() {
               ))}
             {!pointagesQuery.isLoading && !pointagesQuery.isError && pointages.length === 0 && (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={10} className="p-0">
+                <TableCell colSpan={columnCount} className="p-0">
                   <EmptyState
                     icon={ClipboardList}
                     title="Aucun pointage pour ces filtres"

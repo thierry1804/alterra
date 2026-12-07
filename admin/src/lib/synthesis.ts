@@ -11,7 +11,8 @@ export interface SynthesisRow {
   unit: string;
   people: number;
   quantity: number;
-  cost: number;
+  /** Absent sans le droit `pointage:voir_montants`. */
+  cost?: number;
   pointages: number;
   pendingSite: number;
   toValidate: number;
@@ -28,7 +29,7 @@ export interface SynthesisResponse {
   hasMore: boolean;
   nextOffset: number | null;
   counts: Record<SynthesisStatusGroup, number>;
-  totals: { cost: number; pendingSite: number; toValidate: number; validatedTechnical: number };
+  totals: { cost?: number; pendingSite: number; toValidate: number; validatedTechnical: number };
   categories: Array<{ id: string; label: string }>;
 }
 

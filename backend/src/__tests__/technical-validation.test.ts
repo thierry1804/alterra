@@ -89,6 +89,7 @@ describe("technical validation routes", () => {
         "pointage:lecture",
         "pointage:valider_technique",
         "pointage:synthese",
+        "pointage:voir_montants",
       ]),
       customRole(MASKED_ROLE_ID, ["pointage:lecture"]),
     );
@@ -228,6 +229,20 @@ describe("technical validation routes", () => {
     expect(res.body.hasMore).toBe(false);
     expect(res.body.nextOffset).toBeNull();
     expect(prisma.pointage.findMany).not.toHaveBeenCalled();
+  });
+
+  it("withholds costs from a role without pointage:voir_montants", async () => {
+    useRoles(customRole(SITE_ROLE_ID, ["pointage:synthese"]));
+    mockSynthesisQueries();
+
+    const res = await request(createApp())
+      .get("/api/v1/pointages/synthese")
+      .set("Authorization", header(SITE_ROLE_ID));
+
+    expect(res.status).toBe(200);
+    expect(res.body.rows[0]).toMatchObject({ toValidate: 2 });
+    expect(res.body.rows[0]).not.toHaveProperty("cost");
+    expect(res.body.totals).toEqual({ pendingSite: 1, toValidate: 2, validatedTechnical: 0 });
   });
 
   it("pages the lots with an offset", async () => {

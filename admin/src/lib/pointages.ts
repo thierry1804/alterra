@@ -64,8 +64,10 @@ export function pointageStatusVariant(
   }
 }
 
-export function formatPointageAmount(amount: string | number): string {
-  return `${Number(amount).toLocaleString("fr-MG")} Ar`;
+/** « — » quand le montant manque : l'API le retire aux rôles sans `pointage:voir_montants`. */
+export function formatPointageAmount(amount: string | number | null | undefined): string {
+  const value = amount === null || amount === undefined ? NaN : Number(amount);
+  return Number.isFinite(value) ? `${value.toLocaleString("fr-MG")} Ar` : "—";
 }
 
 export function parcelleLabel(parcelle: Pointage["parcelle"]): string {

@@ -6,7 +6,10 @@ import { can, requirePermission } from "../middleware/rbac.js";
 import { validate } from "../middleware/validate.js";
 import { syncPointageBatch } from "../services/pointages/sync.service.js";
 import { listPointages } from "../services/pointages/list.service.js";
-import { getPointageSynthesis } from "../services/pointages/synthesis.service.js";
+import {
+  getPointageSynthesis,
+  type SynthesisResponse,
+} from "../services/pointages/synthesis.service.js";
 import { validateTechnical } from "../services/pointages/technical-validation.service.js";
 import { rejectPointage, validatePointage } from "../services/pointages/validation.service.js";
 import {
@@ -82,6 +85,15 @@ function withoutAmounts<T extends { amount?: unknown; unitRateSnapshot?: unknown
   delete copy.amount;
   delete copy.unitRateSnapshot;
   return copy;
+}
+
+function withoutCosts({ rows, totals, ...synthesis }: SynthesisResponse) {
+  const { cost: _total, ...counts } = totals;
+  return {
+    ...synthesis,
+    rows: rows.map(({ cost: _cost, ...row }) => row),
+    totals: counts,
+  };
 }
 
 const pointageIdParams = z.object({ id: z.guid() });
@@ -181,7 +193,11 @@ pointagesRouter.get(
   validate(synthesisQuery, "query"),
   async (req, res, next) => {
     try {
-      res.json(await getPointageSynthesis(req.query as z.infer<typeof synthesisQuery>, req.user!));
+      const synthesis = await getPointageSynthesis(
+        req.query as z.infer<typeof synthesisQuery>,
+        req.user!,
+      );
+      res.json(can(req.user, "pointage:voir_montants") ? synthesis : withoutCosts(synthesis));
     } catch (err) {
       next(err);
     }

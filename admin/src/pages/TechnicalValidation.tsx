@@ -31,7 +31,6 @@ import { fetchAllCursorPages } from "../components/ui/data-table/fetchAllPages";
 import { toast } from "../hooks/use-toast";
 
 const WEEK_OPTIONS = recentWeeks(12);
-const COLUMN_COUNT = 10;
 
 function formatNumber(value: number, digits = 0): string {
   return value.toLocaleString("fr-FR", { maximumFractionDigits: digits });
@@ -55,6 +54,8 @@ export default function TechnicalValidationPage() {
   const [detail, setDetail] = useState<SynthesisRow | null>(null);
 
   const canValidate = can("pointage:valider_technique");
+  const canSeeAmounts = can("pointage:voir_montants");
+  const columnCount = canSeeAmounts ? 10 : 9;
 
   const { data: sites = [] } = useQuery({
     queryKey: ["sites", "select"],
@@ -252,7 +253,7 @@ export default function TechnicalValidationPage() {
         <Badge variant="warning">{formatNumber(totals.pendingSite)} en attente du site</Badge>
         <Badge variant="info">{formatNumber(totals.toValidate)} à valider</Badge>
         <Badge variant="success">{formatNumber(totals.validatedTechnical)} validés</Badge>
-        <Badge variant="brand">Coût : {formatNumber(totals.cost)} Ar</Badge>
+        {canSeeAmounts && <Badge variant="brand">Coût : {formatNumber(totals.cost ?? 0)} Ar</Badge>}
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
@@ -264,7 +265,7 @@ export default function TechnicalValidationPage() {
               <TableHead>Sous-activité</TableHead>
               <TableHead className="text-right">Personnes</TableHead>
               <TableHead className="text-right">Travaux</TableHead>
-              <TableHead className="text-right">Coût (Ar)</TableHead>
+              {canSeeAmounts && <TableHead className="text-right">Coût (Ar)</TableHead>}
               <TableHead className="text-right">En attente site</TableHead>
               <TableHead className="text-right">À valider</TableHead>
               <TableHead className="text-right">Validés</TableHead>
@@ -273,16 +274,16 @@ export default function TechnicalValidationPage() {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRowsSkeleton rows={6} cols={COLUMN_COUNT} />
+              <TableRowsSkeleton rows={6} cols={columnCount} />
             ) : isError ? (
               <TableQueryError
-                colSpan={COLUMN_COUNT}
+                colSpan={columnCount}
                 what="la synthèse"
                 onRetry={() => void refetch()}
               />
             ) : rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={COLUMN_COUNT} className="p-0">
+                <TableCell colSpan={columnCount} className="p-0">
                   <EmptyState
                     icon={ClipboardCheck}
                     title={
@@ -311,7 +312,9 @@ export default function TechnicalValidationPage() {
                   <TableCell className="whitespace-nowrap text-right">
                     {formatNumber(row.quantity, 2)} {row.unit}
                   </TableCell>
-                  <TableCell className="text-right">{formatNumber(row.cost)}</TableCell>
+                  {canSeeAmounts && (
+                    <TableCell className="text-right">{formatNumber(row.cost ?? 0)}</TableCell>
+                  )}
                   <TableCell className="text-right">{formatNumber(row.pendingSite)}</TableCell>
                   <TableCell className="text-right">{formatNumber(row.toValidate)}</TableCell>
                   <TableCell className="text-right">

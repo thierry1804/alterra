@@ -71,6 +71,7 @@ export default function PointageDetailDrawer({
   }, [pointage?.id]);
 
   const canValidate = hasPermission(user, "pointage:valider_site");
+  const canSeeAmounts = hasPermission(user, "pointage:voir_montants");
   const canActOnPending =
     pointage?.status === "PENDING" || pointage?.status === "NEEDS_CLARIFICATION";
   // Un pointage validé est potentiellement déjà payé — plus aucune action (valider/rejeter/corriger)
@@ -238,14 +239,18 @@ export default function PointageDetailDrawer({
           </div>
 
           <dl className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <dt className="text-zinc-500">Montant</dt>
-              <dd className="font-medium">{formatPointageAmount(pointage.amount)}</dd>
-            </div>
-            <div>
-              <dt className="text-zinc-500">Tarif snapshot</dt>
-              <dd>{formatPointageAmount(pointage.unitRateSnapshot)}</dd>
-            </div>
+            {canSeeAmounts && (
+              <>
+                <div>
+                  <dt className="text-zinc-500">Montant</dt>
+                  <dd className="font-medium">{formatPointageAmount(pointage.amount)}</dd>
+                </div>
+                <div>
+                  <dt className="text-zinc-500">Tarif snapshot</dt>
+                  <dd>{formatPointageAmount(pointage.unitRateSnapshot)}</dd>
+                </div>
+              </>
+            )}
             <div>
               <dt className="text-zinc-500">Saisie terrain</dt>
               <dd>{formatDate(pointage.createdByClientAt)}</dd>
