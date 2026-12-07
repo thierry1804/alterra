@@ -45,8 +45,9 @@ export default function TechnicalValidationPage() {
   const can = useCan();
   const queryClient = useQueryClient();
   const [siteId, setSiteId] = useState("");
-  const [weekFrom, setWeekFrom] = useState(WEEK_OPTIONS[3]);
-  const [weekTo, setWeekTo] = useState(WEEK_OPTIONS[0]);
+  // `null` : période automatique, calculée par le serveur.
+  const [weekFrom, setWeekFrom] = useState<string | null>(null);
+  const [weekTo, setWeekTo] = useState<string | null>(null);
   const [subActivityId, setSubActivityId] = useState("");
   const [status, setStatus] = useState<SynthesisStatusGroup>("TO_VALIDATE");
   const [categoryId, setCategoryId] = useState("");
@@ -79,8 +80,8 @@ export default function TechnicalValidationPage() {
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       synthesisApi.get({
-        weekFrom,
-        weekTo,
+        weekFrom: weekFrom ?? undefined,
+        weekTo: weekTo ?? undefined,
         siteId: siteId || undefined,
         subActivityId: subActivityId || undefined,
         categoryId: categoryId || undefined,
@@ -109,6 +110,10 @@ export default function TechnicalValidationPage() {
     validatedTechnical: 0,
   };
   const categories = firstPage?.categories ?? [];
+  const shownFrom = weekFrom ?? firstPage?.weekFrom ?? WEEK_OPTIONS[3];
+  const shownTo = weekTo ?? firstPage?.weekTo ?? WEEK_OPTIONS[0];
+  // La période automatique peut sortir des semaines proposées : on les ajoute à la liste.
+  const weekOptions = [...new Set([...WEEK_OPTIONS, shownFrom, shownTo])].sort();
 
   const validateMutation = useMutation({
     mutationFn: (row: SynthesisRow) =>
@@ -148,13 +153,14 @@ export default function TechnicalValidationPage() {
           </Label>
           <Select
             id="vt-from"
-            value={weekFrom}
+            value={shownFrom}
             onChange={(event) => {
-              setWeekFrom(event.target.value);
-              if (event.target.value > weekTo) setWeekTo(event.target.value);
+              const week = event.target.value;
+              setWeekFrom(week);
+              setWeekTo(week > shownTo ? week : shownTo);
             }}
           >
-            {[...WEEK_OPTIONS].reverse().map((week) => (
+            {weekOptions.map((week) => (
               <option key={week} value={week}>
                 {weekLabel(week)}
               </option>
@@ -167,13 +173,14 @@ export default function TechnicalValidationPage() {
           </Label>
           <Select
             id="vt-to"
-            value={weekTo}
+            value={shownTo}
             onChange={(event) => {
-              setWeekTo(event.target.value);
-              if (event.target.value < weekFrom) setWeekFrom(event.target.value);
+              const week = event.target.value;
+              setWeekTo(week);
+              if (weekFrom && week < weekFrom) setWeekFrom(week);
             }}
           >
-            {[...WEEK_OPTIONS].reverse().map((week) => (
+            {weekOptions.map((week) => (
               <option key={week} value={week}>
                 {weekLabel(week)}
               </option>

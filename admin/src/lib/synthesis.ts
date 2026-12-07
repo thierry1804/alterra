@@ -34,8 +34,9 @@ export interface SynthesisResponse {
 
 export const synthesisApi = {
   get: (params: {
-    weekFrom: string;
-    weekTo: string;
+    /** Absente : le serveur remonte jusqu'au plus ancien pointage en attente. */
+    weekFrom?: string;
+    weekTo?: string;
     siteId?: string;
     subActivityId?: string;
     categoryId?: string;

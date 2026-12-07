@@ -94,6 +94,11 @@ export default function Sidebar({ collapsed, onToggle }: SidebarProps) {
                           collapsed && "absolute right-1 top-1",
                         )}
                         aria-label={`${count} en attente`}
+                        title={
+                          item.badge === "technical" || item.badge === "pointages"
+                            ? `${count} pointage(s) en attente`
+                            : `${count} en attente`
+                        }
                       >
                         {count > 99 ? "99+" : count}
                       </span>

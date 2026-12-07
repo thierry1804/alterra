@@ -103,13 +103,57 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function resolveWeeks(filters: SynthesisFilters): { weekFrom: string; weekTo: string } {
-  const weekTo = filters.weekTo ?? isoWeekOfUtcDate(new Date());
-  const { dateFrom: toStart } = resolvePeriod(weekTo);
-  const weekFrom =
-    filters.weekFrom ??
-    isoWeekOfUtcDate(new Date(toStart.getTime() - (DEFAULT_WEEKS - 1) * WEEK_MS));
+interface PendingWeeks {
+  oldest: string;
+  newest: string;
+}
+
+/** Semaines extrêmes des pointages qui attendent la validation technique, selon les filtres. */
+async function pendingWeeks(filters: SynthesisFilters): Promise<PendingWeeks | null> {
+  // La portée de l'utilisateur est ajoutée par l'extension RLS sur `pointage`.
+  const { _min, _max } = await prisma.pointage.aggregate({
+    where: {
+      status: "VALIDATED",
+      technicalValidatedAt: null,
+      ...(filters.siteId ? { worker: { siteId: filters.siteId } } : {}),
+      ...(filters.subActivityId ? { subActivityId: filters.subActivityId } : {}),
+      ...(filters.categoryId ? { subActivity: { categoryId: filters.categoryId } } : {}),
+    },
+    _min: { date: true },
+    _max: { date: true },
+  });
+  if (!_min.date || !_max.date) return null;
+  return { oldest: isoWeekOfUtcDate(_min.date), newest: isoWeekOfUtcDate(_max.date) };
+}
+
+function defaultWeekFrom(weekTo: string): string {
+  const { dateFrom } = resolvePeriod(weekTo);
+  return isoWeekOfUtcDate(new Date(dateFrom.getTime() - (DEFAULT_WEEKS - 1) * WEEK_MS));
+}
+
+/**
+ * Sans semaine de début, la période couvre au moins les dernières semaines et s'élargit à tous les
+ * pointages en attente : l'écran montre ainsi tout ce que compte la pastille du menu, sans plafond.
+ */
+async function resolveWeeks(
+  filters: SynthesisFilters,
+): Promise<{ weekFrom: string; weekTo: string }> {
+  const currentWeek = isoWeekOfUtcDate(new Date());
+
+  if (!filters.weekFrom) {
+    const pending = await pendingWeeks(filters);
+    // Les semaines ISO « AAAA-Wss » se comparent comme des chaînes.
+    const weekTo =
+      filters.weekTo ?? (pending && pending.newest > currentWeek ? pending.newest : currentWeek);
+    const recent = defaultWeekFrom(weekTo);
+    const weekFrom = pending && pending.oldest < recent ? pending.oldest : recent;
+    return { weekFrom, weekTo };
+  }
+
+  const weekFrom = filters.weekFrom;
+  const weekTo = filters.weekTo ?? currentWeek;
   const { dateFrom: fromStart } = resolvePeriod(weekFrom);
+  const { dateFrom: toStart } = resolvePeriod(weekTo);
 
   const span = Math.round((toStart.getTime() - fromStart.getTime()) / WEEK_MS) + 1;
   if (span < 1) {
@@ -167,12 +211,15 @@ export async function getPointageSynthesis(
   filters: SynthesisFilters,
   viewer: SynthesisScope,
 ): Promise<SynthesisResponse> {
-  const { weekFrom, weekTo } = resolveWeeks(filters);
+  const scoped = scopeConditions(viewer);
+  if (scoped === null) {
+    const weekTo = filters.weekTo ?? isoWeekOfUtcDate(new Date());
+    return emptyResponse(filters.weekFrom ?? defaultWeekFrom(weekTo), weekTo);
+  }
+
+  const { weekFrom, weekTo } = await resolveWeeks(filters);
   const { dateFrom } = resolvePeriod(weekFrom);
   const { dateTo } = resolvePeriod(weekTo);
-
-  const scoped = scopeConditions(viewer);
-  if (scoped === null) return emptyResponse(weekFrom, weekTo);
 
   const conditions: Prisma.Sql[] = [
     Prisma.sql`AND p."date" >= ${dateFrom}::date`,

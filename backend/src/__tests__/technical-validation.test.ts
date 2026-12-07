@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { signAccessToken } from "../lib/jwt.js";
@@ -11,7 +11,7 @@ import {
 
 vi.mock("../lib/prisma.js", () => {
   const db = {
-    pointage: { findMany: vi.fn(), updateMany: vi.fn() },
+    pointage: { findMany: vi.fn(), updateMany: vi.fn(), aggregate: vi.fn() },
     site: { findMany: vi.fn() },
     activityCategory: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
@@ -74,6 +74,13 @@ function header(
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
+function mockPendingDates(oldest: string | null, newest: string | null) {
+  vi.mocked(prisma.pointage.aggregate).mockResolvedValue({
+    _min: { date: oldest ? day(oldest) : null },
+    _max: { date: newest ? day(newest) : null },
+  } as never);
+}
+
 describe("technical validation routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -85,6 +92,7 @@ describe("technical validation routes", () => {
       ]),
       customRole(MASKED_ROLE_ID, ["pointage:lecture"]),
     );
+    mockPendingDates(null, null);
     vi.mocked(prisma.site.findMany).mockResolvedValue([
       { id: SITE_ID, shortCode: "MNK", name: "Manankazo" },
     ] as never);
@@ -272,6 +280,58 @@ describe("technical validation routes", () => {
       .set("Authorization", header(SYSTEM_ROLE_IDS.CHEF_EQUIPE));
 
     expect(res.status).toBe(403);
+  });
+
+  describe("automatic period", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(day("2026-12-07"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function period(query: Record<string, string> = {}) {
+      mockSynthesisQueries();
+      const res = await request(createApp())
+        .get("/api/v1/pointages/synthese")
+        .query(query)
+        .set("Authorization", header(TECHNICAL_ROLE_ID));
+      expect(res.status).toBe(200);
+      return [res.body.weekFrom, res.body.weekTo];
+    }
+
+    it("covers the last four weeks when nothing older is pending", async () => {
+      expect(await period()).toEqual(["2026-W47", "2026-W50"]);
+    });
+
+    it("goes back to the oldest pending pointage, even beyond 26 weeks", async () => {
+      mockPendingDates("2026-01-07", "2026-12-03");
+
+      expect(await period()).toEqual(["2026-W02", "2026-W50"]);
+    });
+
+    it("looks for pending pointages with the same filters", async () => {
+      await period({ siteId: SITE_ID, subActivityId: ACTIVITY_ID });
+
+      expect(prisma.pointage.aggregate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: "VALIDATED",
+            technicalValidatedAt: null,
+            worker: { siteId: SITE_ID },
+            subActivityId: ACTIVITY_ID,
+          },
+        }),
+      );
+    });
+
+    it("keeps the start week asked for", async () => {
+      mockPendingDates("2026-01-07", "2026-12-03");
+
+      expect(await period({ weekFrom: "2026-W49" })).toEqual(["2026-W49", "2026-W50"]);
+      expect(prisma.pointage.aggregate).not.toHaveBeenCalled();
+    });
   });
 
   it("refuses a period longer than 26 weeks and a reversed period", async () => {
