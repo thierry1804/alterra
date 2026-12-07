@@ -15,6 +15,9 @@ vi.mock("../lib/prisma.js", () => {
     site: { findMany: vi.fn() },
     activityCategory: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
+    validationProcess: { findFirst: vi.fn() },
+    pointageStepDecision: { createMany: vi.fn() },
+    $transaction: vi.fn((run: (tx: unknown) => unknown) => run(db)),
     biometricCheck: { findMany: vi.fn() },
     user: { findMany: vi.fn() },
   };

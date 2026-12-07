@@ -28,6 +28,22 @@ enum Sexe {
   FEMININ
 }
 
+enum ProcessStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ProcessStepMode {
+  UNIT
+  LOT
+}
+
+enum StepDecisionType {
+  APPROVED
+  REJECTED
+}
+
 enum PointageStatus {
   PENDING
   VALIDATED
@@ -353,33 +369,33 @@ model Invoice {
 }
 
 model Worker {
-  id            String           @id @default(uuid()) @db.Uuid
-  matricule     String           @unique
+  id            String             @id @default(uuid()) @db.Uuid
+  matricule     String             @unique
   legacyMocId   Int? // ID MOT du fichier MOC historique — utilisé dans l'export MVola, pas unique (doublons connus §10.5)
   firstName     String
   lastName      String
-  birthDate     DateTime?        @db.Date
+  birthDate     DateTime?          @db.Date
   sexe          Sexe?
   maritalStatus String?
   childrenCount Int?
-  mvolaNumber   String           @unique
+  mvolaNumber   String             @unique
   cinNumber     String?
   address       String?
   photoKey      String? // clé MinIO photo KYC ALTERRA
-  siteId        String           @db.Uuid
-  site          Site             @relation(fields: [siteId], references: [id])
-  teamId        String?          @db.Uuid
-  team          Team?            @relation(fields: [teamId], references: [id])
-  status        WorkerStatus     @default(ACTIVE)
-  hiredAt       DateTime         @db.Date
+  siteId        String             @db.Uuid
+  site          Site               @relation(fields: [siteId], references: [id])
+  teamId        String?            @db.Uuid
+  team          Team?              @relation(fields: [teamId], references: [id])
+  status        WorkerStatus       @default(ACTIVE)
+  hiredAt       DateTime           @db.Date
   badge         Badge? // V2
   pointages     Pointage[]
   presences     PresenceRecord[] // V2
   payments      Payment[]
   bioChecks     BiometricCheck[]
   bioSessions   BiometricSession[]
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
   deletedAt     DateTime?
 
   @@index([siteId, teamId, status])
@@ -415,11 +431,19 @@ model Pointage {
   bordereau              Bordereau?             @relation(fields: [bordereauId], references: [id])
   rejectionReason        String?
   bioCheckId             String?                @db.Uuid
+  /// Version du processus de validation suivie (celle publiée à la saisie).
+  processId              String?                @db.Uuid
+  process                ValidationProcess?     @relation(fields: [processId], references: [id])
+  /// Étape attendue ; vide quand le processus est terminé ou le pointage rejeté.
+  currentStepId          String?                @db.Uuid
+  currentStep            ProcessStep?           @relation(fields: [currentStepId], references: [id])
+  processCompletedAt     DateTime?
   createdByClientAt      DateTime // horodatage côté PWA
   syncedAt               DateTime               @default(now())
   createdAt              DateTime               @default(now())
   updatedAt              DateTime               @updatedAt
   clarifications         ClarificationRequest[]
+  stepDecisions          PointageStepDecision[]
   // Un seul pointage actif (non REJECTED) par (workerId, subActivityId, date) et, depuis le 2026-11-13, par
   // (workerId, date) : index partiels créés à la main dans les migrations pointage_active_slot_unique et
   // pointage_one_active_per_worker_day (Prisma ne supporte pas @@unique(... WHERE)).
@@ -430,6 +454,7 @@ model Pointage {
   @@index([parcelleId, date])
   @@index([status, technicalValidatedAt, date])
   @@index([bordereauId])
+  @@index([currentStepId])
 }
 
 /// V2
@@ -625,16 +650,16 @@ model PaymentAdjustment {
 /// Facture PDF d'une version de bordereau (relation 1-1). Le numéro affiché reprend celui du bordereau.
 /// Les montants sont stockés pour que le bordereau et la facture affichent exactement les mêmes totaux.
 model BordereauInvoice {
-  id          String    @id @default(uuid()) @db.Uuid
-  bordereauId String    @unique @db.Uuid
-  bordereau   Bordereau @relation(fields: [bordereauId], references: [id], onDelete: Cascade)
+  id          String                     @id @default(uuid()) @db.Uuid
+  bordereauId String                     @unique @db.Uuid
+  bordereau   Bordereau                  @relation(fields: [bordereauId], references: [id], onDelete: Cascade)
   fileKey     String
   workerCount Int
-  gross       Decimal   @db.Decimal(14, 2)
-  isi         Decimal   @db.Decimal(14, 2)
-  net         Decimal   @db.Decimal(14, 2)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  gross       Decimal                    @db.Decimal(14, 2)
+  isi         Decimal                    @db.Decimal(14, 2)
+  net         Decimal                    @db.Decimal(14, 2)
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
   /// Chaque génération ou régénération du PDF : la ligne ci-dessus garde la dernière, ici l'historique complet.
   revisions   BordereauInvoiceRevision[]
 }
@@ -850,4 +875,69 @@ model AppSetting {
   /// Nombre de décimales des montants de paiement (0 à 2) : arrondi de l'ISI, du brut et du net, et affichage.
   amountDecimals        Int         @default(0)
   updatedAt             DateTime    @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Processus de validation des pointages
+// ---------------------------------------------------------------------------
+
+/// Une version du processus. Une seule est publiée à la fois (index partiel de la migration).
+model ValidationProcess {
+  id            String              @id @default(uuid()) @db.Uuid
+  version       Int                 @unique
+  status        ProcessStatus       @default(DRAFT)
+  publishedAt   DateTime?
+  publishedById String?             @db.Uuid
+  createdAt     DateTime            @default(now())
+  steps         ProcessStep[]
+  transitions   ProcessTransition[]
+  pointages     Pointage[]
+}
+
+model ProcessStep {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  processId          String                 @db.Uuid
+  process            ValidationProcess      @relation(fields: [processId], references: [id], onDelete: Cascade)
+  key                String
+  label              String
+  requiredPermission String
+  mode               ProcessStepMode        @default(UNIT)
+  requiresBio        Boolean                @default(false)
+  onPwa              Boolean                @default(false)
+  pointages          Pointage[]
+  decisions          PointageStepDecision[]
+  outgoing           ProcessTransition[]    @relation("TransitionFrom")
+  incoming           ProcessTransition[]    @relation("TransitionTo")
+
+  @@unique([processId, key])
+}
+
+/// Lien entre deux étapes. Sans étape de départ : entrée du processus. Sans étape d'arrivée : fin.
+model ProcessTransition {
+  id         String            @id @default(uuid()) @db.Uuid
+  processId  String            @db.Uuid
+  process    ValidationProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+  fromStepId String?           @db.Uuid
+  fromStep   ProcessStep?      @relation("TransitionFrom", fields: [fromStepId], references: [id], onDelete: Cascade)
+  toStepId   String?           @db.Uuid
+  toStep     ProcessStep?      @relation("TransitionTo", fields: [toStepId], references: [id], onDelete: Cascade)
+  /// Conditions (vides = toujours), utilisées à partir des embranchements.
+  siteId     String?           @db.Uuid
+  categoryId String?           @db.Uuid
+
+  @@index([processId])
+}
+
+model PointageStepDecision {
+  id         String           @id @default(uuid()) @db.Uuid
+  pointageId String           @db.Uuid
+  pointage   Pointage         @relation(fields: [pointageId], references: [id], onDelete: Cascade)
+  stepId     String           @db.Uuid
+  step       ProcessStep      @relation(fields: [stepId], references: [id])
+  decision   StepDecisionType
+  userId     String?          @db.Uuid
+  comment    String?
+  decidedAt  DateTime         @default(now())
+
+  @@index([pointageId])
 }

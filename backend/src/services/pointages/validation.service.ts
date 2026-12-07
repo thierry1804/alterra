@@ -2,6 +2,13 @@ import { BioResult, PointageStatus } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getIsoWeekString } from "../../lib/week-iso.js";
+import {
+  STEP_KEYS,
+  loadProcess,
+  recordDecisions,
+  stateAfterApproval,
+  stateAfterRejection,
+} from "../process/engine.js";
 
 // Seuls ces statuts peuvent encore être validés/rejetés — un VALIDATED (potentiellement déjà payé)
 // ou un REJECTED repassent par la correction admin, pas par un nouveau valider/rejeter direct.
@@ -15,6 +22,14 @@ function assertActionable(status: PointageStatus): void {
       "Ce pointage est déjà traité (validé ou rejeté) — action impossible",
     );
   }
+}
+
+function alreadyHandled(): ApiError {
+  return new ApiError(
+    409,
+    "INVALID_STATUS",
+    "Ce pointage vient d'être traité par quelqu'un d'autre — rechargez avant de réessayer",
+  );
 }
 
 export async function assertBioOkForValidation(
@@ -53,22 +68,29 @@ export async function validatePointage(id: string, validatedById: string) {
   // `where` revérifie le statut au moment de l'écriture : si un rejet concurrent a déjà fait
   // bouger ce pointage entre notre lecture et ici, `count` vaut 0 et on échoue plutôt que
   // d'écraser silencieusement le résultat de l'autre action.
-  const { count } = await prisma.pointage.updateMany({
-    where: { id, status: existing.status },
-    data: {
-      status: "VALIDATED",
-      validatedById,
-      validatedAt: new Date(),
-      rejectionReason: null,
-    },
+  await prisma.$transaction(async (tx) => {
+    const process = await loadProcess(tx, existing.processId);
+    const now = new Date();
+    const { count } = await tx.pointage.updateMany({
+      where: { id, status: existing.status },
+      data: {
+        status: "VALIDATED",
+        validatedById,
+        validatedAt: now,
+        rejectionReason: null,
+        ...stateAfterApproval(process, STEP_KEYS.site, now),
+      },
+    });
+    if (count === 0) throw alreadyHandled();
+    await recordDecisions(tx, {
+      process,
+      stepKey: STEP_KEYS.site,
+      pointageIds: [id],
+      decision: "APPROVED",
+      userId: validatedById,
+      at: now,
+    });
   });
-  if (count === 0) {
-    throw new ApiError(
-      409,
-      "INVALID_STATUS",
-      "Ce pointage vient d'être traité par quelqu'un d'autre — rechargez avant de réessayer",
-    );
-  }
 
   return prisma.pointage.findUniqueOrThrow({ where: { id } });
 }
@@ -85,22 +107,31 @@ export async function rejectPointage(id: string, validatedById: string, rejectio
   const existing = await prisma.pointage.findUniqueOrThrow({ where: { id } });
   assertActionable(existing.status);
 
-  const { count } = await prisma.pointage.updateMany({
-    where: { id, status: existing.status },
-    data: {
-      status: "REJECTED",
-      rejectionReason: rejectionReason.trim(),
-      validatedById,
-      validatedAt: new Date(),
-    },
+  await prisma.$transaction(async (tx) => {
+    const process = await loadProcess(tx, existing.processId);
+    const now = new Date();
+    const reason = rejectionReason.trim();
+    const { count } = await tx.pointage.updateMany({
+      where: { id, status: existing.status },
+      data: {
+        status: "REJECTED",
+        rejectionReason: reason,
+        validatedById,
+        validatedAt: now,
+        ...stateAfterRejection(process),
+      },
+    });
+    if (count === 0) throw alreadyHandled();
+    await recordDecisions(tx, {
+      process,
+      stepKey: STEP_KEYS.site,
+      pointageIds: [id],
+      decision: "REJECTED",
+      userId: validatedById,
+      comment: reason,
+      at: now,
+    });
   });
-  if (count === 0) {
-    throw new ApiError(
-      409,
-      "INVALID_STATUS",
-      "Ce pointage vient d'être traité par quelqu'un d'autre — rechargez avant de réessayer",
-    );
-  }
 
   return prisma.pointage.findUniqueOrThrow({ where: { id } });
 }

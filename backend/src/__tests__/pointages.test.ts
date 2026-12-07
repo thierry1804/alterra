@@ -84,6 +84,8 @@ vi.mock("../lib/prisma.js", () => ({
     appSetting: {
       findUnique: vi.fn(),
     },
+    validationProcess: { findFirst: vi.fn() },
+    pointageStepDecision: { createMany: vi.fn() },
     $transaction: vi.fn(),
   },
 }));

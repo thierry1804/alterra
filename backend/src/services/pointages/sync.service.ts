@@ -3,6 +3,7 @@ import type { AccessScope } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { DAY_RULE_DB_ERROR, dayConflictMessage, findDayConflict } from "./day-rule.js";
 import { createParcelleChecker } from "./parcelle-rule.js";
+import { initialState, loadProcess } from "../process/engine.js";
 
 export interface SyncPointageItem {
   clientUuid: string;
@@ -91,6 +92,7 @@ export async function syncPointageBatch(
   const enteredById = actor.id;
   const results: SyncPointageResult[] = [];
   const parcelleChecker = createParcelleChecker();
+  const process = await loadProcess(prisma);
 
   for (const item of batch) {
     try {
@@ -177,6 +179,7 @@ export async function syncPointageBatch(
           createdByClientAt: item.createdByClientAt,
           // Préfixe vérifié pour empêcher qu'un client pointe vers une clé MinIO arbitraire.
           photoKey: item.photoKey?.startsWith("pointages/") ? item.photoKey : undefined,
+          ...initialState(process),
         },
       });
       results.push({ clientUuid: item.clientUuid, status: "created", id: created.id });

@@ -5,6 +5,7 @@ import { ApiError } from "../../middleware/error-handler.js";
 import { getRequestContext } from "../../middleware/prisma-rls.js";
 import { DAY_RULE_DB_ERROR, dayConflictMessage, findDayConflict, type Db } from "./day-rule.js";
 import { createParcelleChecker } from "./parcelle-rule.js";
+import { initialState, loadProcess } from "../process/engine.js";
 
 export interface PointageEditInput {
   quantity?: number;
@@ -156,7 +157,8 @@ export async function correctPointage(
   try {
     return await prisma.$transaction(async (tx) => {
       await assertNoDayConflict(tx, before, updateData, id);
-      const after = await tx.pointage.update({ where: { id }, data: updateData });
+      const data = { ...updateData, ...initialState(await loadProcess(tx, before.processId)) };
+      const after = await tx.pointage.update({ where: { id }, data });
       await writeEditAudit({
         action: "CORRECT",
         pointageId: id,
@@ -248,7 +250,8 @@ export async function resubmitPointage(
     return await prisma.$transaction(async (tx) => {
       await assertNoDayConflict(tx, before, updateData, id);
 
-      const after = await tx.pointage.update({ where: { id }, data: updateData });
+      const data = { ...updateData, ...initialState(await loadProcess(tx, before.processId)) };
+      const after = await tx.pointage.update({ where: { id }, data });
       await writeEditAudit({
         action: "RESUBMIT",
         pointageId: id,

@@ -1,6 +1,7 @@
 # Processus de validation paramétrable : conception du lot 1
 
-Statut : proposition à valider, rien n'est codé.
+Statut : lot 1 codé le 7 décembre 2026. Les décisions antérieures à sa mise en service ne sont pas
+reconstituées dans `PointageStepDecision` ; l'historique affiché vient toujours du journal d'audit.
 
 ## Décisions prises
 
@@ -84,6 +85,8 @@ la même transaction que leur écriture actuelle :
 
 ## À décider avant le lot 2
 
+- **Plusieurs versions.** La validation technique applique la version publiée à tout un lot. Avant
+  de publier une deuxième version, elle devra traiter les pointages version par version.
 - **Rejet aux étapes suivantes.** Aujourd'hui, la validation technique ne peut pas rejeter. Dans un
   processus dessiné, une étape ultérieure doit-elle pouvoir le faire ? Proposition : oui, le
   pointage revient au chef d'équipe et recommence au début, tant qu'il n'est pas dans un bordereau.

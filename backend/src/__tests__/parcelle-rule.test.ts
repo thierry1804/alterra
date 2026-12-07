@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../lib/prisma.js", () => ({
   prisma: {
     parcelle: { findUnique: vi.fn(), count: vi.fn() },
+    validationProcess: { findFirst: vi.fn() },
+    pointageStepDecision: { createMany: vi.fn() },
     worker: { findUnique: vi.fn() },
     pointage: { findFirst: vi.fn(), create: vi.fn() },
     activitySubActivity: { findUniqueOrThrow: vi.fn() },
