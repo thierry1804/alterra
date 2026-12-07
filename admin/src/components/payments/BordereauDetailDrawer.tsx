@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { Download, FileText, Pencil } from "lucide-react";
+import { Download, FileText, Pencil, Check, Undo2, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { useCan } from "../../hooks/useCan";
 import { toast } from "../../hooks/use-toast";
@@ -310,20 +310,24 @@ export default function BordereauDetailDrawer({
         </SheetBody>
         <SheetFooter>
           <Button type="button" variant="outline" onClick={onClose}>
+            <X className="h-4 w-4 shrink-0" aria-hidden />
             Fermer
           </Button>
           {canReturn && (
             <Button type="button" variant="outline" onClick={() => setReturnOpen(true)}>
+              <Undo2 className="h-4 w-4 shrink-0" aria-hidden />
               Renvoyer
             </Button>
           )}
           {canFinance && (
             <Button type="button" onClick={() => setPending("finance")}>
+              <Check className="h-4 w-4 shrink-0" aria-hidden />
               Valider (finance)
             </Button>
           )}
           {canDg && (
             <Button type="button" onClick={() => setPending("dg")}>
+              <Check className="h-4 w-4 shrink-0" aria-hidden />
               Valider (DG)
             </Button>
           )}
@@ -376,6 +380,7 @@ export default function BordereauDetailDrawer({
           </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setReturnOpen(false)}>
+              <X className="h-4 w-4 shrink-0" aria-hidden />
               Annuler
             </Button>
             <Button
@@ -383,6 +388,7 @@ export default function BordereauDetailDrawer({
               disabled={reason.trim().length < 10 || returnMutation.isPending}
               onClick={() => returnMutation.mutate()}
             >
+              <Undo2 className="h-4 w-4 shrink-0" aria-hidden />
               Renvoyer
             </Button>
           </div>

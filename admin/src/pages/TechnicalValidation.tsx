@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { isAxiosError } from "axios";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, Check, Eye } from "lucide-react";
 import { api } from "../lib/api";
 import { useCan } from "../hooks/useCan";
 import { recentWeeks, weekLabel } from "../lib/week-iso";
@@ -324,11 +324,13 @@ export default function TechnicalValidationPage() {
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-2">
                       <Button size="sm" variant="outline" onClick={() => setDetail(row)}>
+                        <Eye className="h-4 w-4 shrink-0" aria-hidden />
                         Détail
                       </Button>
                       <div className="flex w-40 justify-start">
                         {canValidate && row.toValidateByLot > 0 ? (
                           <Button size="sm" onClick={() => setPending(row)}>
+                            <Check className="h-4 w-4 shrink-0" aria-hidden />
                             Valider ({formatNumber(row.toValidateByLot)})
                           </Button>
                         ) : row.toValidate === 0 && row.validatedTechnical > 0 ? (

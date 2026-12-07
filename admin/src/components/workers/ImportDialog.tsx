@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { isAxiosError } from "axios";
-import { Upload } from "lucide-react";
+import { Upload, ArrowLeft, ArrowRight, X } from "lucide-react";
 import { api } from "../../lib/api";
 import type {
   ImportColumnsResult,
@@ -311,6 +311,7 @@ export default function ImportDialog({ open, onOpenChange, onImported }: ImportD
 
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                  <X className="h-4 w-4 shrink-0" aria-hidden />
                   Annuler
                 </Button>
                 <Button
@@ -318,6 +319,7 @@ export default function ImportDialog({ open, onOpenChange, onImported }: ImportD
                   disabled={missingRequired.length > 0 || previewMutation.isPending}
                   onClick={() => previewMutation.mutate()}
                 >
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
                   Continuer
                 </Button>
               </div>
@@ -368,6 +370,7 @@ export default function ImportDialog({ open, onOpenChange, onImported }: ImportD
                   disabled={importMutation.isPending}
                   onClick={() => setStep("mapping")}
                 >
+                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
                   Retour au mapping
                 </Button>
                 <Button
@@ -377,6 +380,7 @@ export default function ImportDialog({ open, onOpenChange, onImported }: ImportD
                   }
                   onClick={() => importMutation.mutate()}
                 >
+                  <Upload className="h-4 w-4 shrink-0" aria-hidden />
                   Importer les {preview.valid.length} ligne(s) valide(s)
                 </Button>
               </div>

@@ -1,3 +1,4 @@
+import { effectivePermissions } from "./access";
 import type { AccessRole, PermissionGroup } from "./access";
 import { SCOPE_LABELS } from "./access";
 import { confirmationFor, type RolePatch } from "./access-roles";
@@ -78,7 +79,7 @@ export function applyPatch(
     for (const group of groups) {
       if (chosen.has(group.id)) group.permissions.forEach((key) => permissions.add(key));
     }
-    next.permissions = [...permissions].sort();
+    next.permissions = effectivePermissions(permissions, role.workflow);
   }
   return next;
 }

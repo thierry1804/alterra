@@ -13,7 +13,7 @@ import {
 } from "../lib/audit";
 import PageHeader from "../components/shared/PageHeader";
 import AuditDetailDrawer from "../components/audit/AuditDetailDrawer";
-import { Eye, Download, ScrollText, ChevronLeft, ChevronRight } from "lucide-react";
+import { Eye, Download, ScrollText, ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { IconButton } from "../components/ui/IconButton";
 import { Input } from "../components/ui/input";
@@ -223,6 +223,7 @@ export default function AuditLogPage() {
         </div>
         <div className="flex items-end">
           <Button type="button" variant="outline" onClick={resetFilters}>
+            <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
             Réinitialiser
           </Button>
         </div>

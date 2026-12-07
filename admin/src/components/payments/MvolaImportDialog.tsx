@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { isAxiosError } from "axios";
-import { Upload } from "lucide-react";
+import { Upload, ArrowLeft, FileSearch, Save, X } from "lucide-react";
 import { api } from "../../lib/api";
 import type { ImportMvolaResult } from "../../lib/payments";
 import type { ImportColumnsResult } from "../../lib/referentials";
@@ -298,6 +298,7 @@ export default function MvolaImportDialog({
 
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                  <X className="h-4 w-4 shrink-0" aria-hidden />
                   Annuler
                 </Button>
                 <Button
@@ -305,6 +306,7 @@ export default function MvolaImportDialog({
                   disabled={missingRequired.length > 0 || importMutation.isPending}
                   onClick={() => importMutation.mutate(true)}
                 >
+                  <FileSearch className="h-4 w-4 shrink-0" aria-hidden />
                   {importMutation.isPending ? "Analyse…" : "Prévisualiser le rapprochement"}
                 </Button>
               </div>
@@ -467,16 +469,19 @@ export default function MvolaImportDialog({
               <div className="flex justify-end gap-2">
                 {!applied && (
                   <Button type="button" variant="outline" onClick={() => setStep("mapping")}>
+                    <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
                     Retour au mapping
                   </Button>
                 )}
                 {applied ? (
                   <Button type="button" onClick={() => onOpenChange(false)}>
+                    <X className="h-4 w-4 shrink-0" aria-hidden />
                     Fermer
                   </Button>
                 ) : (
                   <>
                     <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                      <X className="h-4 w-4 shrink-0" aria-hidden />
                       Annuler
                     </Button>
                     <Button
@@ -484,6 +489,7 @@ export default function MvolaImportDialog({
                       loading={importMutation.isPending}
                       onClick={() => importMutation.mutate(false)}
                     >
+                      <Save className="h-4 w-4 shrink-0" aria-hidden />
                       Confirmer et enregistrer
                     </Button>
                   </>

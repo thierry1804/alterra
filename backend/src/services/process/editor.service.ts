@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type ProcessStepMode } from "@prisma/client";
 import { basePrisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { SYSTEM_ROLE_IDS } from "../access/system-roles.js";
 import { writeAuditLog } from "../audit/audit.service.js";
+import { CHAIN_ACTIONS, applyActors, type ActorRow, type ChainActionKey } from "./actors.js";
 import { loadWaitingGroups, separationAnomalies, stepRoles, stuckAnomalies } from "./anomalies.js";
 import { STEP_KEYS } from "./engine.js";
 import {
@@ -28,10 +30,13 @@ export interface DraftStepInput {
 export interface DraftInput {
   steps: DraftStepInput[];
   transitions: GraphTransition[];
+  actions: Array<{ key: ChainActionKey; roleIds: string[] }>;
 }
 
 export interface EditorActor {
   userId: string;
+  roleId: string;
+  holds: (permission: string) => boolean;
   ip?: string;
   userAgent?: string;
 }
@@ -39,12 +44,21 @@ export interface EditorActor {
 const DEFINITION_INCLUDE = {
   steps: { include: { roles: true } },
   transitions: { orderBy: { position: "asc" } },
+  actors: true,
 } satisfies Prisma.ValidationProcessInclude;
 
 type ProcessRow = Prisma.ValidationProcessGetPayload<{ include: typeof DEFINITION_INCLUDE }>;
 
-/** Étapes rendues dans l'ordre des chemins, les liens désignant les étapes par clé. */
-function serialize(process: ProcessRow) {
+/**
+ * Étapes rendues dans l'ordre des chemins, les liens désignant les étapes par clé. `roles` donne les
+ * droits des groupes, repris tant que la version ne désigne pas d'acteurs.
+ */
+function serialize(process: ProcessRow, roles: RoleFacts) {
+  const actors = process.actors ?? [];
+  const holders = (permission: string) =>
+    actors.length > 0
+      ? actors.filter((actor) => actor.permissionKey === permission).map((actor) => actor.roleId)
+      : roles.filter((role) => role.permissions.has(permission)).map((role) => role.id);
   const keyOf = new Map(process.steps.map((step) => [step.id, step.key]));
   const transitions = process.transitions.map((entry) => ({
     from: entry.fromStepId ? (keyOf.get(entry.fromStepId) ?? null) : null,
@@ -67,9 +81,17 @@ function serialize(process: ProcessRow) {
         label: step.label,
         mode: step.mode,
         requiredPermission: step.requiredPermission,
-        roleIds: step.roles.map((role) => role.roleId),
+        roleIds: step.requiredPermission
+          ? holders(step.requiredPermission)
+          : step.roles.map((role) => role.roleId),
       })),
     transitions,
+    actions: CHAIN_ACTIONS.map((action) => ({
+      key: action.key,
+      label: action.label,
+      decides: action.decides,
+      roleIds: holders(action.permission),
+    })),
   };
 }
 
@@ -153,12 +175,52 @@ type SiteFacts = Awaited<ReturnType<typeof conditionChoices>>["sites"];
 
 type RoleFacts = Awaited<ReturnType<typeof rolesWithPermissions>>;
 
+/** Les rôles tels qu'ils seraient avec ces acteurs. */
+function withActors(roles: RoleFacts, actors: readonly ActorRow[]): RoleFacts {
+  return roles.map((role) => ({
+    ...role,
+    permissions: applyActors(role.permissions, role.id, actors),
+  }));
+}
+
+/** Acteurs qu'écrirait la publication de cette version. */
+function actorRows(view: ProcessView, technical: string[]): ActorRow[] {
+  const rows = (permissionKey: string, roleIds: string[]) =>
+    [...new Set(roleIds)].map((roleId) => ({ permissionKey, roleId }));
+  const step = (key: string) => view.steps.find((entry) => entry.key === key)?.roleIds;
+  return [
+    ...rows(BUILTIN_STEPS[STEP_KEYS.site].permission, step(STEP_KEYS.site) ?? []),
+    // Étape retirée : les mêmes personnes finissent les pointages des versions précédentes.
+    ...rows(BUILTIN_STEPS[STEP_KEYS.technical].permission, step(STEP_KEYS.technical) ?? technical),
+    ...view.actions.flatMap((action) =>
+      rows(CHAIN_ACTIONS.find((entry) => entry.key === action.key)!.permission, action.roleIds),
+    ),
+  ];
+}
+
 /** Toutes les raisons qui empêchent de publier ce processus (vide : publiable). */
 function publicationProblems(process: ProcessView, roles: RoleFacts, sites: SiteFacts): string[] {
   return [
     ...checkGraph(process.steps, process.transitions),
     ...actorProblems(process, roles, sites),
+    ...chainProblems(process, roles),
   ];
+}
+
+/** Saisie, bordereau et export : quelqu'un pour les faire, et qui voit ce sur quoi il agit. */
+function chainProblems(process: ProcessView, roles: RoleFacts): string[] {
+  return process.actions.flatMap((action) => {
+    const { reads } = CHAIN_ACTIONS.find((entry) => entry.key === action.key)!;
+    const named = roles.filter((role) => action.roleIds.includes(role.id));
+    const blind = named
+      .filter((role) => !role.permissions.has(reads))
+      .map(
+        (role) =>
+          `Le rôle « ${role.name} » (${action.label}) n'a pas le droit de voir ${reads.startsWith("pointage") ? "les pointages" : "les bordereaux"}.`,
+      );
+    const capable = named.some((role) => role.activeUsers > 0 && role.permissions.has(reads));
+    return capable ? blind : [...blind, `Aucun compte actif ne peut faire « ${action.label} ».`];
+  });
 }
 
 /** Étapes que personne ne peut faire, ou confiées à un rôle qui ne voit pas les pointages. */
@@ -180,10 +242,9 @@ function actorProblems(process: ProcessView, roles: RoleFacts, sites: SiteFacts)
 
   for (const step of process.steps) {
     const name = `« ${step.label} »`;
-    const permission = step.requiredPermission;
     const actors = stepRoles(step, roles);
 
-    if (!permission) {
+    {
       for (const role of actors) {
         if (!role.permissions.has("pointage:lecture")) {
           problems.push(
@@ -193,7 +254,7 @@ function actorProblems(process: ProcessView, roles: RoleFacts, sites: SiteFacts)
       }
     }
     const capable = actors.filter(
-      (role) => role.activeUsers > 0 && (permission || role.permissions.has("pointage:lecture")),
+      (role) => role.activeUsers > 0 && role.permissions.has("pointage:lecture"),
     );
     if (capable.length === 0) {
       problems.push(`Aucun compte actif ne peut faire l'étape ${name}.`);
@@ -216,13 +277,15 @@ function actorProblems(process: ProcessView, roles: RoleFacts, sites: SiteFacts)
 
 export async function getProcessOverview() {
   return basePrisma.$transaction(async (tx) => {
-    const [published, draft, roles] = [
+    const [published, draft, base] = [
       await findByStatus(tx, "PUBLISHED"),
       await findByStatus(tx, "DRAFT"),
       await rolesWithPermissions(tx),
     ];
-    const draftView = draft ? serialize(draft) : null;
-    const publishedView = published ? serialize(published) : null;
+    const publishedView = published ? serialize(published, base) : null;
+    const draftView = draft ? serialize(draft, base) : null;
+    // Droits réellement en vigueur : ceux de la version publiée.
+    const roles = withActors(base, published?.actors ?? []);
     const { sites, categories } = await conditionChoices(tx);
     // Ce qui ne va pas avec les droits et les comptes d'aujourd'hui : pointages bloqués d'abord.
     const anomalies = [
@@ -230,15 +293,19 @@ export async function getProcessOverview() {
       ...(publishedView
         ? [
             ...actorProblems(publishedView, roles, sites),
+            ...chainProblems(publishedView, roles),
             ...separationAnomalies(publishedView.steps, publishedView.transitions, roles),
           ]
         : []),
     ];
+    const technical = holdersOf(roles, BUILTIN_STEPS[STEP_KEYS.technical].permission);
     return {
       published: publishedView,
       anomalies,
       draft: draftView,
-      problems: draftView ? publicationProblems(draftView, roles, sites) : [],
+      problems: draftView
+        ? publicationProblems(draftView, withActors(base, actorRows(draftView, technical)), sites)
+        : [],
       sites: sites.map(({ id, name, active }) => ({ id, name, active })),
       categories,
       roles: roles.map((role) => ({
@@ -246,16 +313,18 @@ export async function getProcessOverview() {
         name: role.name,
         activeUsers: role.activeUsers,
         canRead: role.permissions.has("pointage:lecture"),
-        permissions: Object.values(BUILTIN_STEPS)
-          .map((step) => step.permission)
-          .filter((key) => role.permissions.has(key)),
+        canReadBordereaux: role.permissions.has("bordereau:lecture"),
       })),
     };
   });
 }
 
+function holdersOf(roles: RoleFacts, permission: string): string[] {
+  return roles.filter((role) => role.permissions.has(permission)).map((role) => role.id);
+}
+
 /** Écrit les étapes et liens du brouillon. Les étapes historiques gardent la définition du code. */
-async function writeDefinition(db: Db, processId: string, input: DraftInput) {
+async function writeDefinition(db: Db, processId: string, input: DraftInput, technical: string[]) {
   const keys = input.steps.map((step) => step.key);
   if (new Set(keys).size !== keys.length) {
     throw new ApiError(422, "DUPLICATE_STEP", "Deux étapes portent la même clé");
@@ -269,7 +338,10 @@ async function writeDefinition(db: Db, processId: string, input: DraftInput) {
   }
 
   const roleIds = [
-    ...new Set(input.steps.flatMap((step) => (isBuiltinStep(step.key) ? [] : step.roleIds))),
+    ...new Set([
+      ...input.steps.flatMap((step) => step.roleIds),
+      ...input.actions.flatMap((action) => action.roleIds),
+    ]),
   ];
   if (roleIds.length > 0) {
     const found = await db.accessRole.count({ where: { id: { in: roleIds } } });
@@ -317,6 +389,17 @@ async function writeDefinition(db: Db, processId: string, input: DraftInput) {
       },
     });
   }
+  await db.processActor.deleteMany({ where: { processId } });
+  const actors = actorRows(
+    {
+      steps: input.steps,
+      actions: input.actions,
+    } as ProcessView,
+    technical,
+  );
+  if (actors.length > 0) {
+    await db.processActor.createMany({ data: actors.map((actor) => ({ processId, ...actor })) });
+  }
   await db.processTransition.createMany({
     data: input.transitions.map((entry, position) => ({
       processId,
@@ -352,7 +435,14 @@ export async function createDraft(): Promise<void> {
       const draft = await tx.validationProcess.create({
         data: { version: (_max.version ?? 0) + 1, status: "DRAFT" },
       });
-      await writeDefinition(tx, draft.id, serialize(published));
+      const base = await rolesWithPermissions(tx);
+      const effective = withActors(base, published.actors ?? []);
+      await writeDefinition(
+        tx,
+        draft.id,
+        serialize(published, base),
+        holdersOf(effective, BUILTIN_STEPS[STEP_KEYS.technical].permission),
+      );
     });
   } catch (err) {
     // Création simultanée par un autre administrateur : son brouillon fait l'affaire.
@@ -365,7 +455,11 @@ export async function saveDraft(input: DraftInput): Promise<void> {
   await basePrisma.$transaction(async (tx) => {
     const draft = await findByStatus(tx, "DRAFT");
     if (!draft) throw noDraft();
-    await writeDefinition(tx, draft.id, input);
+    // La validation technique retirée garde ses acteurs précédents.
+    const previous = (draft.actors ?? [])
+      .filter((a) => a.permissionKey === BUILTIN_STEPS[STEP_KEYS.technical].permission)
+      .map((a) => a.roleId);
+    await writeDefinition(tx, draft.id, input, previous);
   });
 }
 
@@ -382,13 +476,33 @@ export async function publishDraft(draftId: string, actor: EditorActor): Promise
   const { before, after } = await basePrisma.$transaction(async (tx) => {
     const draft = await findByStatus(tx, "DRAFT");
     if (!draft || draft.id !== draftId) throw conflict();
-    const view = serialize(draft);
+    const base = await rolesWithPermissions(tx);
+    const published = await findByStatus(tx, "PUBLISHED");
+    const view = serialize(draft, base);
+    const rows = draft.actors ?? [];
+    // Désigner un acteur revient à lui donner un droit : hors Administrateur, on ne donne que les
+    // siens, comme dans la grille des permissions.
+    if (actor.roleId !== SYSTEM_ROLE_IDS.ADMIN) {
+      const effective = withActors(base, published?.actors ?? []);
+      const granted = rows.filter(
+        (row) =>
+          !effective.some(
+            (role) => role.id === row.roleId && role.permissions.has(row.permissionKey),
+          ) && !actor.holds(row.permissionKey),
+      );
+      if (granted.length > 0) {
+        throw new ApiError(
+          403,
+          "ESCALATION",
+          "Vous ne pouvez pas désigner un acteur pour une action que vous n'avez pas le droit de faire",
+        );
+      }
+    }
     const { sites } = await conditionChoices(tx);
-    const problems = publicationProblems(view, await rolesWithPermissions(tx), sites);
+    const problems = publicationProblems(view, withActors(base, rows), sites);
     if (problems.length > 0) {
       throw new ApiError(422, "PROCESS_INVALID", problems.join(" "), { problems });
     }
-    const published = await findByStatus(tx, "PUBLISHED");
     if (published) {
       await tx.validationProcess.update({
         where: { id: published.id },
@@ -400,7 +514,7 @@ export async function publishDraft(draftId: string, actor: EditorActor): Promise
       data: { status: "PUBLISHED", publishedAt: new Date(), publishedById: actor.userId },
     });
     if (count === 0) throw conflict();
-    return { before: published ? serialize(published) : undefined, after: view };
+    return { before: published ? serialize(published, base) : undefined, after: view };
   });
 
   await writeAuditLog({

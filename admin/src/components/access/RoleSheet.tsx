@@ -1,8 +1,9 @@
-import { Lock, ShieldAlert } from "lucide-react";
+import { Lock, ShieldAlert, Save, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   ADMIN_ROLE_ID,
   SCOPE_LABELS,
+  effectivePermissions,
   type AccessRole,
   type AccessScope,
   type PermissionGroup,
@@ -80,9 +81,15 @@ export default function RoleSheet({
   const nameError = validateName(values.name, roles, role?.id);
   const canSave = !nameError && (dirty || role === null) && !saving;
 
+  // Un rôle neuf n'a aucune des actions que le processus attribue.
+  const governed = roles.find((entry) => entry.workflow)?.workflow?.governed;
   const permissions = useMemo(
-    () => permissionsOfGroups(groups, values.groupIds),
-    [groups, values.groupIds],
+    () =>
+      effectivePermissions(
+        permissionsOfGroups(groups, values.groupIds),
+        role?.workflow ?? (governed ? { governed, granted: [] } : null),
+      ),
+    [groups, values.groupIds, role, governed],
   );
   const domains = useMemo(() => summarizeAccess(permissions, resources), [permissions, resources]);
   const needsMfa = lacksMfaOnSensitive({ permissions, mfaRequired: values.mfaRequired });
@@ -271,6 +278,12 @@ export default function RoleSheet({
                 <p className="text-sm font-medium text-zinc-900">
                   Droits obtenus ({permissions.length})
                 </p>
+                {governed && (
+                  <p className="text-xs text-muted">
+                    Saisie, validations, bordereaux et export MVola sont attribués par le processus
+                    de validation, pas par les groupes.
+                  </p>
+                )}
                 {domains.length === 0 ? (
                   <p className="text-xs text-muted">Aucun groupe sélectionné.</p>
                 ) : (
@@ -290,9 +303,11 @@ export default function RoleSheet({
             </SheetBody>
             <SheetFooter>
               <Button type="button" variant="outline" className="flex-1" onClick={requestClose}>
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={!canSave} loading={saving}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 {role ? "Enregistrer" : "Créer le rôle"}
               </Button>
             </SheetFooter>

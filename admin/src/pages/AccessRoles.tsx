@@ -1,3 +1,4 @@
+import { GitCompare, Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { isAxiosError } from "axios";
@@ -334,9 +335,11 @@ export default function AccessRolesPage() {
                 disabled={roles.length < 2}
                 onClick={() => setCompare({ leftId: null })}
               >
+                <GitCompare className="h-4 w-4 shrink-0" aria-hidden />
                 Comparer
               </Button>
               <Button type="button" onClick={() => openRole(null)}>
+                <Plus className="h-4 w-4 shrink-0" aria-hidden />
                 Nouveau rôle
               </Button>
             </div>
@@ -349,7 +352,12 @@ export default function AccessRolesPage() {
             <EmptyState
               title="Aucun rôle pour l'instant"
               hint="Créez un rôle en lui attribuant des groupes de permissions."
-              action={<Button onClick={() => openRole(null)}>Nouveau rôle</Button>}
+              action={
+                <Button onClick={() => openRole(null)}>
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden />
+                  Nouveau rôle
+                </Button>
+              }
             />
           ) : view === "liste" ? (
             <RolesTable
@@ -376,6 +384,7 @@ export default function AccessRolesPage() {
         <TabsContent value="groups" className="space-y-3">
           <div className="flex justify-end">
             <Button type="button" onClick={() => openGroup(null)}>
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
               Nouveau groupe
             </Button>
           </div>

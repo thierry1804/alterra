@@ -1,3 +1,4 @@
+import { Check, X } from "lucide-react";
 import { Button } from "./button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./dialog";
 
@@ -38,6 +39,7 @@ export default function ConfirmDialog({
             onClick={() => onOpenChange(false)}
             disabled={busy}
           >
+            <X className="h-4 w-4 shrink-0" aria-hidden />
             {cancelLabel}
           </Button>
           <Button
@@ -46,6 +48,7 @@ export default function ConfirmDialog({
             disabled={busy}
             onClick={onConfirm}
           >
+            <Check className="h-4 w-4 shrink-0" aria-hidden />
             {busy ? "En cours…" : confirmLabel}
           </Button>
         </div>

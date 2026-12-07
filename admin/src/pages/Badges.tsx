@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { isAxiosError } from "axios";
-import { IdCard, Pencil, Plus, Power } from "lucide-react";
+import { IdCard, Pencil, Plus, Power, Save, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useSiteScope } from "../lib/site-scope";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -261,6 +261,7 @@ export default function BadgesPage() {
                 className="flex-1"
                 onClick={() => setAssignTarget(null)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button
@@ -268,6 +269,7 @@ export default function BadgesPage() {
                 className="flex-1"
                 disabled={!tagInput.trim() || assignMutation.isPending}
               >
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>

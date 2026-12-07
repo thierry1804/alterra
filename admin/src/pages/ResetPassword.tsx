@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { isAxiosError } from "axios";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import AuthLayout from "../components/auth/AuthLayout";
@@ -115,6 +115,7 @@ export default function ResetPassword() {
         </div>
 
         <Button type="submit" className="w-full" loading={loading}>
+          <KeyRound className="h-4 w-4 shrink-0" aria-hidden />
           {loading ? "Réinitialisation…" : "Réinitialiser le mot de passe"}
         </Button>
       </form>

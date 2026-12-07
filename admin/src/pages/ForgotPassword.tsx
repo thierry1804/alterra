@@ -1,3 +1,4 @@
+import { Send } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 import { isAxiosError } from "axios";
@@ -70,6 +71,7 @@ export default function ForgotPassword() {
           </div>
 
           <Button type="submit" className="w-full" loading={loading}>
+            <Send className="h-4 w-4 shrink-0" aria-hidden />
             {loading ? "Envoi…" : "Envoyer le lien de réinitialisation"}
           </Button>
 

@@ -11,6 +11,8 @@ import {
   ChevronDown,
   MapPinned,
   Activity,
+  Save,
+  X,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -651,9 +653,11 @@ export default function ActivitiesPage() {
                 className="flex-1"
                 onClick={() => setCategoryDialogOpen(false)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={saveCategoryMutation.isPending}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>
@@ -756,9 +760,11 @@ export default function ActivitiesPage() {
                 className="flex-1"
                 onClick={() => setSubDialogOpen(false)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={saveSubActivityMutation.isPending}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>

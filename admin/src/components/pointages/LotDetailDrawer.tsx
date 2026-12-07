@@ -1,3 +1,4 @@
+import { Check, Eye, EyeOff, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import { api } from "../../lib/api";
@@ -189,6 +190,11 @@ export default function LotDetailDrawer({
                               setHistoryId(historyId === pointage.id ? null : pointage.id)
                             }
                           >
+                            {historyId === pointage.id ? (
+                              <EyeOff className="h-4 w-4 shrink-0" aria-hidden />
+                            ) : (
+                              <Eye className="h-4 w-4 shrink-0" aria-hidden />
+                            )}
                             {historyId === pointage.id ? "Masquer" : "Voir"}
                           </Button>
                         </TableCell>
@@ -214,10 +220,12 @@ export default function LotDetailDrawer({
         </SheetBody>
         <SheetFooter>
           <Button type="button" variant="outline" onClick={onClose}>
+            <X className="h-4 w-4 shrink-0" aria-hidden />
             Fermer
           </Button>
           {canAct && lot && byLot > 0 && (
             <Button type="button" onClick={onValidate}>
+              <Check className="h-4 w-4 shrink-0" aria-hidden />
               Valider ({byLot})
             </Button>
           )}

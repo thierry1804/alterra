@@ -1,3 +1,4 @@
+import { Save, X } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { isAxiosError } from "axios";
@@ -106,9 +107,11 @@ export default function CorrectionForm({
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>
+          <X className="h-4 w-4 shrink-0" aria-hidden />
           Annuler
         </Button>
         <Button type="submit" disabled={mutation.isPending || correctionReason.trim().length < 10}>
+          <Save className="h-4 w-4 shrink-0" aria-hidden />
           Enregistrer la correction
         </Button>
       </div>

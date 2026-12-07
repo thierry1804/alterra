@@ -2,7 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatAr } from "../lib/money";
 import { useMemo, useState } from "react";
 import { isAxiosError } from "axios";
-import { ClipboardList, CreditCard, Download, RefreshCw, ShieldAlert, Wallet } from "lucide-react";
+import {
+  ClipboardList,
+  CreditCard,
+  Download,
+  RefreshCw,
+  ShieldAlert,
+  Wallet,
+  FileCheck,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { downloadBlob, filenameFromDisposition } from "../lib/download";
 import { useSiteScope } from "../lib/site-scope";
@@ -273,6 +283,7 @@ export default function PaymentsPage() {
             onClick={() => generateMutation.mutate(undefined)}
             disabled={generateMutation.isPending}
           >
+            <FileCheck className="h-4 w-4 shrink-0" aria-hidden />
             {generateMutation.isPending
               ? "Génération…"
               : siteId
@@ -317,9 +328,7 @@ export default function PaymentsPage() {
                 {
                   header: "Réconciliation",
                   accessor: (row) =>
-                    row.reconciliationStatus
-                      ? RECONCILIATION_LABELS[row.reconciliationStatus]
-                      : "",
+                    row.reconciliationStatus ? RECONCILIATION_LABELS[row.reconciliationStatus] : "",
                 },
               ],
               "paiements",
@@ -328,6 +337,7 @@ export default function PaymentsPage() {
         />
         {can("paiement:import_statut") && (
           <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+            <Upload className="h-4 w-4 shrink-0" aria-hidden />
             Import retour MVola
           </Button>
         )}
@@ -338,6 +348,7 @@ export default function PaymentsPage() {
             onClick={() => setDeleteConfirmOpen(true)}
             disabled={deleteMutation.isPending}
           >
+            <Trash2 className="h-4 w-4 shrink-0" aria-hidden />
             Supprimer bordereau
           </Button>
         )}

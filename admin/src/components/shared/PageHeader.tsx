@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { Button } from "../ui/button";
 
 interface PageHeaderProps {
@@ -38,6 +39,7 @@ export function LoadMoreButton({
   return (
     <div className="flex justify-center pt-4">
       <Button type="button" variant="outline" onClick={onClick} disabled={loading}>
+        <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
         {loading ? "Chargement…" : "Charger plus"}
       </Button>
     </div>

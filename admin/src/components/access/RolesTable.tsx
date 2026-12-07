@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Lock, Search } from "lucide-react";
+import { Lock, Search, RotateCcw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   SCOPE_LABELS,
@@ -124,6 +124,7 @@ export default function RolesTable({
               size="sm"
               onClick={() => setFilters(EMPTY_ROLE_FILTERS)}
             >
+              <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
               Réinitialiser
             </Button>
           )}

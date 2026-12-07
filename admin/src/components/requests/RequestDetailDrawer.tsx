@@ -1,3 +1,4 @@
+import { Ban, Check, MessageSquarePlus, Send } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { isAxiosError } from "axios";
@@ -224,6 +225,7 @@ export default function RequestDetailDrawer({
                     approveMutation.mutate({ type: selection.type, id: selection.row.id })
                   }
                 >
+                  <Check className="h-4 w-4 shrink-0" aria-hidden />
                   Accepter
                 </Button>
                 <Button
@@ -232,6 +234,7 @@ export default function RequestDetailDrawer({
                   disabled={busy}
                   onClick={() => setActionMode(actionMode === "reject" ? "none" : "reject")}
                 >
+                  <Ban className="h-4 w-4 shrink-0" aria-hidden />
                   Refuser
                 </Button>
                 <Button
@@ -240,6 +243,7 @@ export default function RequestDetailDrawer({
                   disabled={busy}
                   onClick={() => setActionMode(actionMode === "complement" ? "none" : "complement")}
                 >
+                  <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden />
                   Complément
                 </Button>
               </div>
@@ -265,6 +269,7 @@ export default function RequestDetailDrawer({
                       })
                     }
                   >
+                    <Ban className="h-4 w-4 shrink-0" aria-hidden />
                     Confirmer le refus
                   </Button>
                 </div>
@@ -290,6 +295,7 @@ export default function RequestDetailDrawer({
                       })
                     }
                   >
+                    <Send className="h-4 w-4 shrink-0" aria-hidden />
                     Envoyer le complément
                   </Button>
                 </div>

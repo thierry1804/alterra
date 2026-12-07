@@ -14,7 +14,7 @@ import {
   type Zone,
 } from "../lib/geo";
 import PageHeader from "../components/shared/PageHeader";
-import { Plus, Pencil, Trash2, Download, Layers, Upload } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Layers, Upload, Save, X } from "lucide-react";
 import { Badge } from "../components/ui/badge";
 import { Select } from "../components/ui/select";
 import ParcelImportSheet from "../components/geo/ParcelImportSheet";
@@ -209,7 +209,11 @@ export default function ZonesPage() {
       );
     } catch (err) {
       const message = isAxiosError(err) ? err.response?.data?.message : "Erreur";
-      toast({ title: "Export impossible", description: String(message ?? "Erreur"), variant: "destructive" });
+      toast({
+        title: "Export impossible",
+        description: String(message ?? "Erreur"),
+        variant: "destructive",
+      });
     }
   }
 
@@ -399,11 +403,7 @@ export default function ZonesPage() {
         action={
           <div className="flex items-center gap-2">
             {can("parcelle:ecriture") && can("zone:ecriture") && (
-              <IconButton
-                icon={Upload}
-                label="Importer"
-                onClick={() => setImportOpen(true)}
-              />
+              <IconButton icon={Upload} label="Importer" onClick={() => setImportOpen(true)} />
             )}
             <IconButton
               icon={Download}
@@ -413,6 +413,7 @@ export default function ZonesPage() {
             />
             <IconButton icon={Download} label="Exporter" onClick={handleExport} />
             <Button type="button" onClick={openZoneCreate} disabled={!effectiveSiteId}>
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
               Nouvelle zone
             </Button>
           </div>
@@ -773,6 +774,7 @@ export default function ZonesPage() {
               className="flex-1"
               onClick={() => setDialogOpen(false)}
             >
+              <X className="h-4 w-4 shrink-0" aria-hidden />
               Annuler
             </Button>
             <Button
@@ -781,6 +783,7 @@ export default function ZonesPage() {
               disabled={saveMutation.isPending}
               onClick={() => void saveMutation.mutate()}
             >
+              <Save className="h-4 w-4 shrink-0" aria-hidden />
               {saveMutation.isPending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </SheetFooter>

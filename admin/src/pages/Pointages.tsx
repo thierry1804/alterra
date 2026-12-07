@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { isAxiosError } from "axios";
-import { Camera, ClipboardList, Eye, Check, X as XIcon, Download } from "lucide-react";
+import { Camera, ClipboardList, Eye, Check, X as XIcon, Download, RotateCcw } from "lucide-react";
 import { api } from "../lib/api";
 import { useCan } from "../hooks/useCan";
 import { cn } from "../lib/utils";
@@ -337,6 +337,7 @@ export default function PointagesPage() {
               setDateTo("");
             }}
           >
+            <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
             Réinitialiser
           </Button>
         )}

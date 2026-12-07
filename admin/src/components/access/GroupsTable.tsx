@@ -1,4 +1,4 @@
-import { Copy, Lock, MoreHorizontal, Pencil, Search, Trash2 } from "lucide-react";
+import { Copy, Lock, MoreHorizontal, Pencil, Search, Trash2, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { AccessRole, PermissionGroup, PermissionResource } from "../../lib/access";
 import {
@@ -208,6 +208,7 @@ export default function GroupsTable({
               size="sm"
               onClick={() => setFilters(EMPTY_GROUP_FILTERS)}
             >
+              <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
               Réinitialiser
             </Button>
           )}

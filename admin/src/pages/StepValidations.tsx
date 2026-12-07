@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, Check, Eye } from "lucide-react";
 import { useCan } from "../hooks/useCan";
 import { apiErrorMessage, stepApi, type StepLot } from "../lib/process";
 import { weekLabel } from "../lib/week-iso";
@@ -145,10 +145,12 @@ export default function StepValidationsPage() {
                     <TableCell>
                       <div className="flex justify-end gap-2">
                         <Button size="sm" variant="outline" onClick={() => setDetail(lot)}>
+                          <Eye className="h-4 w-4 shrink-0" aria-hidden />
                           Détail
                         </Button>
                         {lot.byLot > 0 && (
                           <Button size="sm" onClick={() => setPending(lot)}>
+                            <Check className="h-4 w-4 shrink-0" aria-hidden />
                             Valider ({formatNumber(lot.byLot)})
                           </Button>
                         )}

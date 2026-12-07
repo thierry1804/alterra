@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { Button } from "../ui/button";
 import type { AppAccessLink, DemoAccount } from "../../lib/access-info";
 
@@ -71,6 +72,7 @@ export default function LoginAccessPanel({
                   className="shrink-0"
                   onClick={() => onSelectDemo?.(account.email, account.password)}
                 >
+                  <Check className="h-4 w-4 shrink-0" aria-hidden />
                   Utiliser
                 </Button>
               </li>

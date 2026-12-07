@@ -1,3 +1,4 @@
+import { Save, X } from "lucide-react";
 import { Button } from "../ui/button";
 
 interface SaveBarProps {
@@ -22,9 +23,11 @@ export default function SaveBar({ count, busy = false, onSave, onCancel }: SaveB
         </p>
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
+            <X className="h-4 w-4 shrink-0" aria-hidden />
             Annuler
           </Button>
           <Button type="button" disabled={busy} onClick={onSave}>
+            <Save className="h-4 w-4 shrink-0" aria-hidden />
             Enregistrer…
           </Button>
         </div>

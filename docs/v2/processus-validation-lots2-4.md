@@ -69,3 +69,20 @@ Anomalies, calculées à chaque affichage et sans rien bloquer :
   les pointages ;
 - même rôle autorisé sur deux étapes successives ;
 - validation site confiée à un rôle de portée « tous les sites ».
+
+## Acteurs de la chaîne
+
+Chaîne affichée : saisie, validation site, validation technique (et étapes ajoutées), création du
+bordereau, validation finance, validation DG, export MVola. La saisie, la création du bordereau et
+l'export s'exécutent ; les autres étapes valident ou refusent.
+
+- Les rôles de chaque étape se choisissent dans l'éditeur, y compris pour les étapes fixes.
+- Dès qu'une version publiée désigne des acteurs, les droits `pointage:saisie`,
+  `pointage:valider_site`, `pointage:valider_technique`, `bordereau:generation`,
+  `bordereau:valider_finance`, `bordereau:valider_dg` et `paiement:export` viennent d'elle
+  (table `ProcessActor`) et plus des groupes de permissions. Avant cela, rien ne change.
+- Ces droits changent à la publication, pour tous les pointages et bordereaux, y compris ceux des
+  versions précédentes. Les rôles des étapes ajoutées restent attachés à leur version.
+- Publication refusée si une action n'a aucun compte actif, ou si un rôle désigné ne voit pas ce
+  sur quoi il agit. Hors Administrateur, on ne désigne un acteur que pour un droit qu'on détient.
+- La double validation des bordereaux par deux personnes différentes est inchangée.

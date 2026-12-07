@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Archive, Download, FileText } from "lucide-react";
+import { Archive, Download, FileText, Eraser } from "lucide-react";
 import { IconButton, RowActions } from "../components/ui/IconButton";
 import { api } from "../lib/api";
 import { currentIsoWeekInput, periodToExportParam } from "../lib/payments";
@@ -132,6 +132,7 @@ export default function InvoicesPage() {
         </div>
         {periodIso && (
           <Button type="button" variant="outline" onClick={() => setPeriodIso("")}>
+            <Eraser className="h-4 w-4 shrink-0" aria-hidden />
             Effacer le filtre
           </Button>
         )}

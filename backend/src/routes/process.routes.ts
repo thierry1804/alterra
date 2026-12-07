@@ -19,6 +19,9 @@ import {
   listStepLots,
   rejectStep,
 } from "../services/process/execution.service.js";
+import { CHAIN_ACTION_KEYS } from "../services/process/actors.js";
+import { invalidateRoleAccess } from "../services/access/access.service.js";
+import type { PermissionKey } from "../services/access/permissions.catalog.js";
 import { notifyPointagesRejected } from "../services/notifications/notify-helpers.js";
 
 export const processRouter = Router();
@@ -49,6 +52,9 @@ const draftSchema = z.object({
       }),
     )
     .max(100),
+  actions: z
+    .array(z.object({ key: z.enum(CHAIN_ACTION_KEYS), roleIds: z.array(z.guid()).max(50) }))
+    .length(CHAIN_ACTION_KEYS.length),
 });
 
 const publishSchema = z.object({ draftId: z.guid() });
@@ -129,7 +135,14 @@ processRouter.post(
   async (req, res, next) => {
     try {
       const { draftId } = req.body as z.infer<typeof publishSchema>;
-      await publishDraft(draftId, { userId: req.user!.sub, ...meta(req) });
+      await publishDraft(draftId, {
+        userId: req.user!.sub,
+        roleId: req.user!.roleId,
+        holds: (permission) => can(req.user, permission as PermissionKey),
+        ...meta(req),
+      });
+      // Les droits des acteurs suivent la version publiée, sans attendre l'expiration du cache.
+      invalidateRoleAccess();
       res.json(await getProcessOverview());
     } catch (err) {
       next(err);

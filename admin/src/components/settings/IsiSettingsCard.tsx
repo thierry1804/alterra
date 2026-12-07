@@ -1,3 +1,4 @@
+import { Save } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
@@ -98,6 +99,7 @@ export default function IsiSettingsCard({ ratePercent, decimals, loading }: IsiS
           disabled={loading || !rateValid || unchanged || mutation.isPending}
           onClick={() => mutation.mutate()}
         >
+          <Save className="h-4 w-4 shrink-0" aria-hidden />
           {mutation.isPending ? "Enregistrement…" : "Enregistrer"}
         </Button>
       </div>

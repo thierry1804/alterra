@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { formatAmount } from "../lib/money";
 import { useMemo, useState } from "react";
-import { FileCheck } from "lucide-react";
+import { FileCheck, FolderOpen } from "lucide-react";
 import { api } from "../lib/api";
 import {
   BORDEREAU_STATUS_LABELS,
@@ -219,6 +219,7 @@ export default function BordereauxPage() {
                   <TableCell className="text-right">{formatAmount(row.totalAmount)}</TableCell>
                   <TableCell className="text-center">
                     <Button size="sm" variant="outline" onClick={() => setOpenId(row.id)}>
+                      <FolderOpen className="h-4 w-4 shrink-0" aria-hidden />
                       Ouvrir
                     </Button>
                   </TableCell>

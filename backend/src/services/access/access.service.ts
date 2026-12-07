@@ -1,4 +1,5 @@
 import type { AccessScope } from "@prisma/client";
+import { PUBLISHED_ACTORS, applyActors } from "../process/actors.js";
 
 export interface RoleAccess {
   roleId: string;
@@ -25,12 +26,13 @@ async function loadRoleAccessFromDb(roleId: string): Promise<RoleAccess | null> 
   for (const link of role.groups) {
     for (const permission of link.group.permissions) permissions.add(permission.permissionKey);
   }
+  const actors = await basePrisma.processActor.findMany(PUBLISHED_ACTORS);
   return {
     roleId: role.id,
     roleName: role.name,
     scope: role.scope,
     mfaRequired: role.mfaRequired,
-    permissions,
+    permissions: applyActors(permissions, role.id, actors),
   };
 }
 

@@ -1,3 +1,4 @@
+import { Ban, Check, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiErrorMessage, stepApi } from "../../lib/process";
@@ -52,10 +53,12 @@ export default function StepActions({ pointage }: { pointage: Pointage }) {
     <div className="flex justify-end gap-1.5">
       {step.mode === "UNIT" && (
         <Button size="sm" disabled={approve.isPending} onClick={() => approve.mutate()}>
+          <Check className="h-4 w-4 shrink-0" aria-hidden />
           Valider
         </Button>
       )}
       <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+        <Ban className="h-4 w-4 shrink-0" aria-hidden />
         Rejeter
       </Button>
       <Dialog open={rejecting} onOpenChange={setRejecting}>
@@ -84,6 +87,7 @@ export default function StepActions({ pointage }: { pointage: Pointage }) {
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setRejecting(false)}>
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button
@@ -91,6 +95,7 @@ export default function StepActions({ pointage }: { pointage: Pointage }) {
                 variant="destructive"
                 disabled={reason.trim().length < 3 || reject.isPending}
               >
+                <Ban className="h-4 w-4 shrink-0" aria-hidden />
                 Rejeter
               </Button>
             </div>

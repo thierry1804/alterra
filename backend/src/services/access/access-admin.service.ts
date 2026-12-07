@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { GOVERNED_PERMISSIONS, PUBLISHED_ACTORS, applyActors } from "../process/actors.js";
 import type { AccessScope, PrismaClient } from "@prisma/client";
 import { ApiError } from "../../middleware/error-handler.js";
 import { isPermissionKey, type PermissionKey } from "./permissions.catalog.js";
@@ -141,7 +142,20 @@ export async function listGroups(db: Db) {
 
 export async function listRoles(db: Db) {
   const roles = await db.accessRole.findMany({ include: ROLE_INCLUDE, orderBy: { name: "asc" } });
-  return roles.map(serializeRole);
+  const actors = (await db.processActor.findMany(PUBLISHED_ACTORS)) ?? [];
+  return roles.map((role) => {
+    const view = serializeRole(role);
+    if (actors.length === 0) return { ...view, workflow: null };
+    return {
+      ...view,
+      permissions: [...applyActors(view.permissions, role.id, actors)].sort(),
+      // La grille affiche ces droits sans pouvoir les changer : ils viennent du processus.
+      workflow: {
+        governed: [...GOVERNED_PERMISSIONS],
+        granted: actors.filter((a) => a.roleId === role.id).map((a) => a.permissionKey),
+      },
+    };
+  });
 }
 
 export async function listRoleOptions(db: Db) {

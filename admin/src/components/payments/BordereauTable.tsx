@@ -8,7 +8,7 @@ import {
   formatPaymentAmount,
   paymentStatusVariant,
 } from "../../lib/payments";
-import { Ban, Pencil, X } from "lucide-react";
+import { Ban, Pencil, X, Check } from "lucide-react";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { IconButton, RowActions } from "../ui/IconButton";
@@ -157,6 +157,7 @@ export default function BordereauTable({ rows, loading, onCorrected }: Bordereau
                             failMutation.mutate({ id: row.id, failureReason: failReason.trim() })
                           }
                         >
+                          <Check className="h-4 w-4 shrink-0" aria-hidden />
                           Confirmer
                         </Button>
                         <IconButton icon={X} label="Annuler" onClick={() => setFailingId(null)} />

@@ -14,6 +14,9 @@ import {
   Search,
   ChevronLeft,
   ChevronRight,
+  Plus,
+  Save,
+  X,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { IconButton, RowActions } from "../components/ui/IconButton";
@@ -258,6 +261,7 @@ export default function SitesPage() {
           <div className="flex items-center gap-2">
             <IconButton icon={Download} label="Exporter" onClick={handleExport} />
             <Button type="button" onClick={openCreate}>
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
               Nouveau site
             </Button>
           </div>
@@ -527,9 +531,11 @@ export default function SitesPage() {
                 className="flex-1"
                 onClick={() => setDialogOpen(false)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={saveMutation.isPending}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>

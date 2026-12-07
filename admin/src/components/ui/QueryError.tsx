@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "./button";
 import { TableCell, TableRow } from "./table";
 
@@ -22,6 +22,7 @@ export function QueryError({ what, onRetry }: QueryErrorProps) {
         </p>
       </div>
       <Button type="button" variant="outline" onClick={onRetry}>
+        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden />
         Recharger
       </Button>
     </div>

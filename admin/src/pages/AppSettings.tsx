@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { isAxiosError } from "axios";
-import { Download, TriangleAlert } from "lucide-react";
+import { Download, TriangleAlert, RotateCcw, Save, Trash2, Upload, X } from "lucide-react";
 import { api } from "../lib/api";
 import {
   APP_ICON_URL,
@@ -438,6 +438,7 @@ export default function AppSettingsPage() {
                       }
                       onClick={() => saveNameMutation.mutate(editedAppName.trim())}
                     >
+                      <Save className="h-4 w-4 shrink-0" aria-hidden />
                       {saveNameMutation.isPending ? "Enregistrement…" : "Enregistrer"}
                     </Button>
                   </div>
@@ -467,6 +468,7 @@ export default function AppSettingsPage() {
                         disabled={uploading}
                         onClick={() => fileInputRef.current?.click()}
                       >
+                        <Upload className="h-4 w-4 shrink-0" aria-hidden />
                         {uploading ? "Envoi…" : "Changer l'icône"}
                       </Button>
                       <p className="text-xs text-zinc-500">PNG, JPG, SVG ou WebP - 2 Mo maximum.</p>
@@ -568,6 +570,7 @@ export default function AppSettingsPage() {
                       disabled={uploadingSlot === config.slot}
                       onClick={() => loginAssetInputRefs[config.slot].current?.click()}
                     >
+                      <Upload className="h-4 w-4 shrink-0" aria-hidden />
                       {uploadingSlot === config.slot ? "Envoi…" : "Changer"}
                     </Button>
                     <p className="text-xs text-zinc-500">{config.description}</p>
@@ -610,6 +613,7 @@ export default function AppSettingsPage() {
                   disabled={setMapKeyMutation.isPending || !mapApiKeyInput.trim()}
                   onClick={() => setMapKeyMutation.mutate(mapApiKeyInput.trim())}
                 >
+                  <Save className="h-4 w-4 shrink-0" aria-hidden />
                   {setMapKeyMutation.isPending ? "Enregistrement…" : "Enregistrer"}
                 </Button>
               </div>
@@ -626,6 +630,7 @@ export default function AppSettingsPage() {
                   disabled={deleteMapKeyMutation.isPending}
                   onClick={() => deleteMapKeyMutation.mutate()}
                 >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden />
                   {deleteMapKeyMutation.isPending ? "Suppression…" : "Supprimer la clé de la base"}
                 </Button>
               </div>
@@ -700,6 +705,7 @@ export default function AppSettingsPage() {
                 disabled={saveBasemapMutation.isPending}
                 onClick={() => saveBasemapMutation.mutate()}
               >
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 {saveBasemapMutation.isPending ? "Enregistrement…" : "Enregistrer le fond"}
               </Button>
             </div>
@@ -746,6 +752,7 @@ export default function AppSettingsPage() {
                     disabled={uploadingBackup}
                     onClick={() => backupFileInputRef.current?.click()}
                   >
+                    <Upload className="h-4 w-4 shrink-0" aria-hidden />
                     {uploadingBackup ? "Envoi…" : "Choisir un fichier .dump"}
                   </Button>
                   <p className="mt-1 text-xs text-zinc-500">
@@ -783,6 +790,7 @@ export default function AppSettingsPage() {
                       disabled={restoring}
                       onClick={cancelPendingRestore}
                     >
+                      <X className="h-4 w-4 shrink-0" aria-hidden />
                       Annuler
                     </Button>
                     <Button
@@ -791,6 +799,7 @@ export default function AppSettingsPage() {
                       disabled={restoring || restoreConfirmText !== RESTORE_CONFIRM_PHRASE}
                       onClick={() => void handleRestore()}
                     >
+                      <RotateCcw className="h-4 w-4 shrink-0" aria-hidden />
                       {restoring ? "Restauration…" : "Restaurer maintenant"}
                     </Button>
                   </div>

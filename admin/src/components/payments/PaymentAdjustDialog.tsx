@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { formatAr } from "../../lib/money";
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { Trash2 } from "lucide-react";
+import { Trash2, Save, X } from "lucide-react";
 import { api } from "../../lib/api";
 import { toast } from "../../hooks/use-toast";
 import { Button } from "../ui/button";
@@ -161,6 +161,7 @@ export default function PaymentAdjustDialog({
 
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={onClose}>
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Fermer
               </Button>
               <Button
@@ -168,6 +169,7 @@ export default function PaymentAdjustDialog({
                 disabled={!canSubmit || addMutation.isPending}
                 onClick={() => addMutation.mutate()}
               >
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 {addMutation.isPending ? "Enregistrement…" : "Ajuster"}
               </Button>
             </div>

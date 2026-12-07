@@ -1,7 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { isAxiosError } from "axios";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -137,6 +137,7 @@ export default function Login() {
           )}
 
           <Button type="submit" size="lg" className="w-full" loading={loading}>
+            <LogIn className="h-4 w-4 shrink-0" aria-hidden />
             {loading ? "Connexion…" : "Se connecter"}
           </Button>
 

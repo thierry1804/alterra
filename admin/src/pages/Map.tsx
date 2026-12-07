@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ClipboardList, Eraser, MapPinned, Users } from "lucide-react";
 import { api } from "../lib/api";
 import { useMapTilerKey } from "../hooks/useAppSettings";
 import { useSiteScope } from "../lib/site-scope";
@@ -210,6 +210,7 @@ export default function MapPage() {
             size="sm"
             onClick={() => setParcelFilter(EMPTY_PARCEL_FILTER)}
           >
+            <Eraser className="h-4 w-4 shrink-0" aria-hidden />
             Effacer
           </Button>
         )}
@@ -316,13 +317,19 @@ export default function MapPage() {
               </dl>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/zones">Zones et parcelles</Link>
+                  <Link to="/zones">
+                    <MapPinned className="h-4 w-4 shrink-0" aria-hidden /> Zones et parcelles
+                  </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/workers">Travailleurs</Link>
+                  <Link to="/workers">
+                    <Users className="h-4 w-4 shrink-0" aria-hidden /> Travailleurs
+                  </Link>
                 </Button>
                 <Button asChild variant="outline" size="sm">
-                  <Link to="/pointages">Pointages</Link>
+                  <Link to="/pointages">
+                    <ClipboardList className="h-4 w-4 shrink-0" aria-hidden /> Pointages
+                  </Link>
                 </Button>
               </div>
             </div>

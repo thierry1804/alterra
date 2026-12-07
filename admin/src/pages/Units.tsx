@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { isAxiosError } from "axios";
-import { Pencil, Power, Plus, Ruler } from "lucide-react";
+import { Pencil, Power, Plus, Ruler, Save, X } from "lucide-react";
 import { api } from "../lib/api";
 import { EmptyState } from "../components/ui/EmptyState";
 import FilterChips from "../components/ui/FilterChips";
@@ -259,9 +259,11 @@ export default function UnitsPage() {
                 className="flex-1"
                 onClick={() => setUnitDialogOpen(false)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={saveUnitMutation.isPending}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>

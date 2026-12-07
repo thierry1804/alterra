@@ -175,18 +175,19 @@ model User {
 /// Rôle d'accès : un ensemble de groupes de permissions et une portée de données. Les rôles
 /// `isSystem` (Administrateur, Chef de service, Chef d'équipe) ne peuvent pas être supprimés.
 model AccessRole {
-  id           String            @id @default(uuid()) @db.Uuid
-  name         String            @unique
-  description  String?
-  isSystem     Boolean           @default(false)
-  scope        AccessScope
-  mfaRequired  Boolean           @default(false)
-  groups       AccessRoleGroup[]
-  users        User[]
+  id             String            @id @default(uuid()) @db.Uuid
+  name           String            @unique
+  description    String?
+  isSystem       Boolean           @default(false)
+  scope          AccessScope
+  mfaRequired    Boolean           @default(false)
+  groups         AccessRoleGroup[]
+  users          User[]
+  processActions ProcessActor[]
   /// Étapes ajoutées du processus de validation confiées à ce rôle.
-  processSteps ProcessStepRole[]
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  processSteps   ProcessStepRole[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
 }
 
 /// Paquet de permissions réutilisable par plusieurs rôles. Les clés viennent du catalogue du code
@@ -895,6 +896,7 @@ model ValidationProcess {
   steps         ProcessStep[]
   transitions   ProcessTransition[]
   pointages     Pointage[]
+  actors        ProcessActor[]
 }
 
 model ProcessStep {
@@ -958,4 +960,16 @@ model PointageStepDecision {
   decidedAt  DateTime         @default(now())
 
   @@index([pointageId])
+}
+
+/// Qui fait chaque action de la chaîne (saisie, validations, bordereau, export). Dès que la version
+/// publiée en porte, ces droits viennent d'elle et non plus des groupes de permissions.
+model ProcessActor {
+  processId     String            @db.Uuid
+  process       ValidationProcess @relation(fields: [processId], references: [id], onDelete: Cascade)
+  permissionKey String
+  roleId        String            @db.Uuid
+  role          AccessRole        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([processId, permissionKey, roleId])
 }

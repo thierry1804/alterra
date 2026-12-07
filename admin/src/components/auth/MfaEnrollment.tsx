@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import { api } from "../../lib/api";
@@ -127,6 +128,7 @@ export default function MfaEnrollment({
         loading={busy}
         disabled={!qrCode || code.length !== 6}
       >
+        <Check className="h-4 w-4 shrink-0" aria-hidden />
         {busy ? "Activation…" : "Activer et me connecter"}
       </Button>
       <p className="text-center text-sm">

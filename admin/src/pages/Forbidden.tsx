@@ -1,3 +1,4 @@
+import { ArrowLeft, LogOut } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { useAuth } from "../hooks/useAuth";
@@ -27,10 +28,13 @@ export default function Forbidden() {
       <div className="flex gap-2">
         {home ? (
           <Button asChild variant="outline">
-            <Link to={home.path}>Retour à {home.label}</Link>
+            <Link to={home.path}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden /> Retour à {home.label}
+            </Link>
           </Button>
         ) : null}
         <Button variant="outline" onClick={() => void handleSignOut()}>
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden />
           Se déconnecter
         </Button>
       </div>

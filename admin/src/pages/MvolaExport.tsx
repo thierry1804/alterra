@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { formatAmount as formatAr } from "../lib/money";
 import { useMemo, useState } from "react";
 import { isAxiosError } from "axios";
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, Eraser, RefreshCw, Upload } from "lucide-react";
 import { api } from "../lib/api";
 import { downloadBlob, filenameFromDisposition } from "../lib/download";
 import { periodToExportParam, type ExportQueueRow } from "../lib/payments";
@@ -178,6 +178,7 @@ export default function MvolaExportPage() {
         action={
           can("paiement:import_statut") ? (
             <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4 shrink-0" aria-hidden />
               Import retour MVola
             </Button>
           ) : undefined
@@ -197,6 +198,7 @@ export default function MvolaExportPage() {
         </div>
         {periodIso && (
           <Button type="button" variant="outline" onClick={() => setPeriodIso("")}>
+            <Eraser className="h-4 w-4 shrink-0" aria-hidden />
             Effacer le filtre
           </Button>
         )}
@@ -309,6 +311,7 @@ export default function MvolaExportPage() {
                         disabled={row.blockedLines.length > 0 || exportMutation.isPending}
                         onClick={() => setToExport(row)}
                       >
+                        <Download className="h-4 w-4 shrink-0" aria-hidden />
                         Exporter
                       </Button>
                     ) : (
@@ -319,6 +322,7 @@ export default function MvolaExportPage() {
                         disabled={reissueMutation.isPending}
                         onClick={() => setToReissue(row)}
                       >
+                        <RefreshCw className="h-4 w-4 shrink-0" aria-hidden />
                         Réémettre
                       </Button>
                     )}

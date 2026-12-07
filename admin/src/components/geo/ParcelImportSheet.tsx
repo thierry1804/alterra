@@ -1,3 +1,4 @@
+import { FileSearch, Upload, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { useState } from "react";
@@ -29,9 +30,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-type ImportPayload =
-  | { kind: "csv" | "kml"; text: string }
-  | { kind: "zip"; buffer: ArrayBuffer };
+type ImportPayload = { kind: "csv" | "kml"; text: string } | { kind: "zip"; buffer: ArrayBuffer };
 
 export default function ParcelImportSheet({ open, onOpenChange }: Props) {
   const queryClient = useQueryClient();
@@ -105,10 +104,10 @@ export default function ParcelImportSheet({ open, onOpenChange }: Props) {
     setPayload({ kind: name.endsWith(".kml") ? "kml" : "csv", text });
   }
 
-  const importable =
-    preview !== null && preview.parcellesCreated + preview.parcellesUpdated > 0;
+  const importable = preview !== null && preview.parcellesCreated + preview.parcellesUpdated > 0;
   const canImport =
-    importable && (preview.errors.length === 0 || payload?.kind === "kml" || payload?.kind === "zip");
+    importable &&
+    (preview.errors.length === 0 || payload?.kind === "kml" || payload?.kind === "zip");
 
   return (
     <Sheet
@@ -123,8 +122,8 @@ export default function ParcelImportSheet({ open, onOpenChange }: Props) {
           <SheetTitle>Importer des parcelles</SheetTitle>
           <SheetDescription>
             CSV (site, zone, code, nom) ou délimitations KML / archive zip shapefile (code_site,
-            code_parcelle, surface). Les parcelles géographiques sont rangées dans la zone
-            « Parcelles plantées » du site indiqué. Un code déjà connu est mis à jour.
+            code_parcelle, surface). Les parcelles géographiques sont rangées dans la zone «
+            Parcelles plantées » du site indiqué. Un code déjà connu est mis à jour.
           </SheetDescription>
         </SheetHeader>
         <SheetBody>
@@ -170,6 +169,7 @@ export default function ParcelImportSheet({ open, onOpenChange }: Props) {
         </SheetBody>
         <SheetFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <X className="h-4 w-4 shrink-0" aria-hidden />
             Fermer
           </Button>
           <Button
@@ -178,6 +178,7 @@ export default function ParcelImportSheet({ open, onOpenChange }: Props) {
             disabled={!payload || run.isPending}
             onClick={() => run.mutate(true)}
           >
+            <FileSearch className="h-4 w-4 shrink-0" aria-hidden />
             Vérifier le fichier
           </Button>
           <Button
@@ -185,6 +186,7 @@ export default function ParcelImportSheet({ open, onOpenChange }: Props) {
             disabled={!canImport || run.isPending}
             onClick={() => run.mutate(false)}
           >
+            <Upload className="h-4 w-4 shrink-0" aria-hidden />
             Importer
           </Button>
         </SheetFooter>

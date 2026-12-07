@@ -17,11 +17,13 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Lock, Plus } from "lucide-react";
+import { Lock, Play, Plus, ShieldCheck } from "lucide-react";
 import { cn } from "../../lib/utils";
 import {
   SITE_KEY,
+  actionId,
   conditionLabel,
+  type ChainAction,
   type ProcessOverview,
   type ProcessStep,
   type ProcessTransition,
@@ -35,11 +37,12 @@ const CHANNEL_X = 60;
 const CHANNEL_GAP = 40;
 const LABEL_STEP = 26;
 const FIT = { maxZoom: 1, padding: 0.05 };
-const START = "__start";
-const END = "__end";
+const START = actionId("ENTRY");
+/** La fin des validations de pointage : le pointage entre dans un bordereau. */
+const END = actionId("BORDEREAU");
 
 type StepNode = Node<
-  { title: string; subtitle: string; locked: boolean; terminal: boolean; wrap?: boolean },
+  { title: string; subtitle: string; locked: boolean; decides: boolean; wrap?: boolean },
   "step"
 >;
 type InsertEdge = Edge<
@@ -57,9 +60,9 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
   return (
     <div
       className={cn(
-        "w-64 border bg-white px-3 py-2 text-center shadow-xs",
-        data.terminal ? "rounded-full border-zinc-300 bg-zinc-50" : "rounded-lg border-zinc-300",
-        selected && !data.terminal && "border-brand ring-2 ring-brand-ring",
+        "w-64 rounded-lg border border-zinc-300 px-3 py-2 text-center shadow-xs",
+        data.decides ? "bg-white" : "bg-zinc-50",
+        selected && "border-brand ring-2 ring-brand-ring",
       )}
     >
       <Handle type="target" position={Position.Top} className="!opacity-0" />
@@ -69,6 +72,17 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
       </p>
       <p className={cn("text-xs text-muted", data.wrap ? "line-clamp-3" : "truncate")}>
         {data.subtitle}
+      </p>
+      <p className="mt-1 flex items-center justify-center gap-1 text-[11px] text-zinc-500">
+        {data.decides ? (
+          <>
+            <ShieldCheck className="h-3 w-3" aria-hidden /> Valide ou refuse
+          </>
+        ) : (
+          <>
+            <Play className="h-3 w-3" aria-hidden /> Exécute
+          </>
+        )}
       </p>
       <Handle type="source" position={Position.Bottom} className="!opacity-0" />
       <Handle id="out" type="source" position={Position.Left} className="!opacity-0" />
@@ -135,8 +149,10 @@ export interface ProcessCanvasProps {
   steps: ProcessStep[];
   transitions: ProcessTransition[];
   choices: Pick<ProcessOverview, "sites" | "categories">;
-  /** Qui fait chaque étape, affiché sous son nom. */
-  actors: (step: ProcessStep) => string;
+  /** Actions fixes : la saisie avant les étapes, le bordereau et l'export après. */
+  actions: ChainAction[];
+  /** Qui fait chaque étape ou action, affiché sous son nom. */
+  actors: (step: { roleIds: string[] }) => string;
   editable?: boolean;
   /** Schéma en lecture dans une autre page : la molette fait défiler la page, pas le schéma. */
   embedded?: boolean;
@@ -154,6 +170,7 @@ export default function ProcessCanvas({
   steps,
   transitions,
   choices,
+  actions,
   actors,
   editable = false,
   embedded = false,
@@ -162,7 +179,11 @@ export default function ProcessCanvas({
   onInsert,
   onMove,
 }: ProcessCanvasProps) {
-  const ids = useMemo(() => [START, ...steps.map((step) => step.key), END], [steps]);
+  const after = useMemo(() => actions.filter((action) => action.key !== "ENTRY"), [actions]);
+  const ids = useMemo(
+    () => [START, ...steps.map((step) => step.key), ...after.map((a) => actionId(a.key))],
+    [steps, after],
+  );
   // Un trait par couple d'étapes, avec toutes les conditions qui l'empruntent.
   const links = useMemo(() => {
     const found = new Map<string, { from: number; to: number; labels: string[] }>();
@@ -176,6 +197,9 @@ export default function ProcessCanvas({
       if (link.siteId || link.categoryId) entry.labels.push(conditionLabel(link, choices));
       else if (branching.has(link.from)) entry.labels.push("Autres cas");
       found.set(`${from}-${to}`, entry);
+    }
+    for (let from = ids.indexOf(END); from >= 0 && from < ids.length - 1; from += 1) {
+      found.set(`${from}-${from + 1}`, { from, to: from + 1, labels: [] });
     }
     return [...found.values()];
   }, [ids, transitions, choices]);
@@ -196,13 +220,21 @@ export default function ProcessCanvas({
       selectable: false,
       ...extra,
     });
+    const fixed = (action: ChainAction, row: number) =>
+      node(
+        actionId(action.key),
+        row,
+        {
+          title: action.label,
+          subtitle: actors(action),
+          locked: false,
+          decides: action.decides,
+          wrap: embedded,
+        },
+        { selectable: !embedded, selected: selected === actionId(action.key) },
+      );
     return [
-      node(START, 0, {
-        title: "Saisie",
-        subtitle: "Sur le terrain",
-        locked: false,
-        terminal: true,
-      }),
+      ...actions.filter((action) => action.key === "ENTRY").map((action) => fixed(action, 0)),
       ...steps.map((step, index) =>
         node(
           step.key,
@@ -211,7 +243,7 @@ export default function ProcessCanvas({
             title: step.label,
             subtitle: actors(step),
             locked: step.key === SITE_KEY,
-            terminal: false,
+            decides: true,
             wrap: embedded,
           },
           {
@@ -221,14 +253,9 @@ export default function ProcessCanvas({
           },
         ),
       ),
-      node(END, steps.length + 1, {
-        title: "Terminé",
-        subtitle: "Éligible au bordereau",
-        locked: false,
-        terminal: true,
-      }),
+      ...after.map((action, index) => fixed(action, steps.length + 1 + index)),
     ];
-  }, [steps, actors, editable, embedded, selected, ids, links]);
+  }, [steps, actions, after, actors, editable, embedded, selected, ids, links]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<StepNode>(layout);
   useEffect(() => setNodes(layout), [layout, setNodes]);
@@ -254,7 +281,10 @@ export default function ProcessCanvas({
       markerEnd: { type: MarkerType.ArrowClosed },
       data: {
         // Rien ne s'insère avant la validation site.
-        onInsert: editable && adjacent && from > 0 ? () => onInsert?.(from) : undefined,
+        onInsert:
+          editable && adjacent && from > 0 && from <= steps.length
+            ? () => onInsert?.(from)
+            : undefined,
         label: `Ajouter une étape après « ${steps[from - 1]?.label ?? ""} »`,
         condition: labels.join(" ou "),
         lane: adjacent ? undefined : lanes++,
@@ -263,14 +293,14 @@ export default function ProcessCanvas({
   });
 
   return (
-    <div className="h-[34rem] rounded-lg border border-zinc-200 bg-surface">
+    <div className="h-[48rem] rounded-lg border border-zinc-200 bg-surface">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         onNodesChange={onNodesChange}
-        onNodeClick={(_event, node) => onSelect?.(node.data.terminal ? null : node.id)}
+        onNodeClick={(_event, node) => onSelect?.(node.id)}
         onPaneClick={() => onSelect?.(null)}
         onNodeDragStop={(_event, node) => {
           // La rangée la plus proche donne la nouvelle place ; le schéma se réaligne ensuite.

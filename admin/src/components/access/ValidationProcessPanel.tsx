@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle } from "lucide-react";
-import { processApi, stepRoles, type ProcessStep } from "../../lib/process";
+import { AlertTriangle, ChevronDown, ChevronUp, Pencil } from "lucide-react";
+import { processApi, stepRoles } from "../../lib/process";
 import ProcessCanvas from "../process/ProcessCanvas";
 import { Button } from "../ui/button";
 import { QueryError } from "../ui/QueryError";
@@ -17,7 +17,7 @@ export default function ValidationProcessPanel() {
   const roles = data?.roles;
 
   const actors = useCallback(
-    (step: ProcessStep) => {
+    (step: { roleIds: string[] }) => {
       const names = stepRoles(step, roles ?? []).map((role) =>
         role.activeUsers > 0 ? role.name : `${role.name} (aucun compte)`,
       );
@@ -42,8 +42,11 @@ export default function ValidationProcessPanel() {
           </h2>
           <p className="text-sm text-muted">
             Qui peut faire chaque étape, d'après les droits enregistrés.{" "}
-            <Link to="/processus" className="alterra-focus underline">
-              Modifier le processus
+            <Link
+              to="/processus"
+              className="alterra-focus inline-flex items-center gap-1 underline"
+            >
+              <Pencil className="h-3 w-3" aria-hidden /> Modifier le processus
             </Link>
           </p>
         </div>
@@ -55,6 +58,11 @@ export default function ValidationProcessPanel() {
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
           >
+            {open ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+            )}
             {open ? "Masquer le schéma" : "Afficher le schéma"}
           </Button>
         )}
@@ -85,6 +93,7 @@ export default function ValidationProcessPanel() {
             steps={published.steps}
             transitions={published.transitions}
             choices={data}
+            actions={published.actions}
             actors={actors}
           />
         )

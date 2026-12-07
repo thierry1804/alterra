@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { History, Power, Plus } from "lucide-react";
+import { History, Power, Plus, Save } from "lucide-react";
 import { api } from "../../lib/api";
 import type { ActivitySubActivity, Site } from "../../lib/referentials";
 import {
@@ -67,6 +67,7 @@ function RateEditor({
           disabled={saving}
           onClick={() => onSave(Number(draft))}
         >
+          <Save className="h-4 w-4 shrink-0" aria-hidden />
           Enregistrer
         </Button>
       )}

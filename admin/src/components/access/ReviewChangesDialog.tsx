@@ -1,3 +1,4 @@
+import { ArrowLeft, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { AccessRole, PermissionGroup } from "../../lib/access";
 import {
@@ -119,9 +120,11 @@ export default function ReviewChangesDialog({
             disabled={busy}
             onClick={() => onOpenChange(false)}
           >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
             Revenir
           </Button>
           <Button type="button" disabled={busy || !canConfirm} onClick={onConfirm}>
+            <Save className="h-4 w-4 shrink-0" aria-hidden />
             {busy ? "Enregistrement…" : "Enregistrer"}
           </Button>
         </div>

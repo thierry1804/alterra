@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { isAxiosError } from "axios";
-import { Camera, ChevronDown, ChevronUp, MapPin } from "lucide-react";
+import { Camera, ChevronDown, ChevronUp, MapPin, Ban, Check, Pencil } from "lucide-react";
 import { api } from "../../lib/api";
 import type { Pointage } from "../../lib/pointages";
 import {
@@ -362,6 +362,7 @@ export default function PointageDetailDrawer({
                   onClick={() => validateMutation.mutate(pointage.id)}
                   disabled={validateMutation.isPending}
                 >
+                  <Check className="h-4 w-4 shrink-0" aria-hidden />
                   Valider{" "}
                   <kbd className="ml-1.5 rounded border border-current/30 px-1 text-[10px] font-mono opacity-70">
                     V
@@ -374,6 +375,7 @@ export default function PointageDetailDrawer({
                   onClick={submitReject}
                   disabled={rejectMutation.isPending}
                 >
+                  <Ban className="h-4 w-4 shrink-0" aria-hidden />
                   Rejeter{" "}
                   <kbd className="ml-1.5 rounded border border-current/30 px-1 text-[10px] font-mono opacity-70">
                     R
@@ -388,6 +390,7 @@ export default function PointageDetailDrawer({
                 className="flex-1"
                 onClick={() => setShowCorrection(true)}
               >
+                <Pencil className="h-4 w-4 shrink-0" aria-hidden />
                 Corriger{" "}
                 <kbd className="ml-1.5 rounded border border-current/30 px-1 text-[10px] font-mono opacity-70">
                   C

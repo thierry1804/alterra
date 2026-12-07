@@ -47,13 +47,16 @@ function overview(extra: Partial<ProcessOverview> = {}): ProcessOverview {
     publishedAt: null,
     steps: [site, technical],
     transitions: buildTransitions([site, technical]),
+    actions: [{ key: "DG" as const, label: "Validation DG", decides: true, roleIds: [] }],
   };
   return {
     published: definition,
     draft: { ...definition, id: "v2", version: 2, status: "DRAFT" },
     problems: [],
     anomalies: [],
-    roles: [{ id: "agro", name: "Agronome", activeUsers: 2, canRead: true, permissions: [] }],
+    roles: [
+      { id: "agro", name: "Agronome", activeUsers: 2, canRead: true, canReadBordereaux: true },
+    ],
     sites: [{ id: "amb", name: "Ambanja", active: true }],
     categories: [{ id: "soil", label: "Préparation du sol", active: true }],
     ...extra,
@@ -212,5 +215,21 @@ describe("validation process editor", () => {
       screen.getByText("Activité Préparation du sol : Terminé (éligible au bordereau)"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ajouter une condition" })).not.toBeInTheDocument();
+  });
+});
+
+describe("acteurs des actions fixes", () => {
+  it("enregistre les rôles désignés pour la validation DG", async () => {
+    api.overview.mockResolvedValue(overview());
+    api.saveDraft.mockResolvedValue(overview());
+    const user = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: /Validation DG/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Agronome/ }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    expect(api.saveDraft).toHaveBeenCalledWith(expect.anything(), expect.anything(), [
+      expect.objectContaining({ key: "DG", roleIds: ["agro"] }),
+    ]);
   });
 });

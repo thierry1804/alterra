@@ -9,7 +9,19 @@ import type { AppUser, Site } from "../lib/referentials";
 import { formatDate } from "../lib/referentials";
 import { accessApi } from "../lib/access";
 import PageHeader, { LoadMoreButton } from "../components/shared/PageHeader";
-import { Pencil, KeyRound, UserX, Download, Eye, EyeOff, RefreshCw, Copy } from "lucide-react";
+import {
+  Pencil,
+  KeyRound,
+  UserX,
+  Download,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Copy,
+  Plus,
+  Save,
+  X,
+} from "lucide-react";
 import { Button } from "../components/ui/button";
 import { IconButton, RowActions } from "../components/ui/IconButton";
 import { Input } from "../components/ui/input";
@@ -280,6 +292,7 @@ export default function UsersPage() {
               onClick={() => void handleExport()}
             />
             <Button type="button" onClick={openCreate}>
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
               Nouvel utilisateur
             </Button>
           </div>
@@ -601,9 +614,11 @@ export default function UsersPage() {
                 className="flex-1"
                 onClick={() => setDialogOpen(false)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={saveMutation.isPending}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>
@@ -640,6 +655,7 @@ export default function UsersPage() {
             </div>
             <div className="flex justify-end">
               <Button type="button" onClick={() => setTempPassword(null)}>
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Fermer
               </Button>
             </div>

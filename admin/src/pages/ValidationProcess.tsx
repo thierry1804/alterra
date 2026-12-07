@@ -1,10 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  FilePlus2,
+  Plus,
+  RotateCcw,
+  Save,
+  Send,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   SITE_KEY,
   TECHNICAL_KEY,
   TECHNICAL_STEP,
+  actionId,
   apiErrorMessage,
   buildTransitions,
   moveStep,
@@ -14,7 +25,9 @@ import {
   removeRoute,
   routeOf,
   stepRoles,
+  type ChainAction,
   type ProcessOverview,
+  type ProcessRole,
   type ProcessStep,
   type Routes,
   type StepMode,
@@ -34,6 +47,57 @@ import { QueryError } from "../components/ui/QueryError";
 import { toast } from "../hooks/use-toast";
 
 const NO_STEPS: ProcessStep[] = [];
+const NO_ACTIONS: ChainAction[] = [];
+
+/** Choix des rôles d'une étape ou d'une action. */
+function RoleChoices({
+  roles,
+  selected,
+  readsBordereaux,
+  disabled,
+  onChange,
+}: {
+  roles: ProcessRole[];
+  selected: string[];
+  readsBordereaux?: boolean;
+  disabled: boolean;
+  onChange: (roleIds: string[]) => void;
+}) {
+  return (
+    <fieldset className="space-y-1" disabled={disabled}>
+      <legend className="text-sm font-medium text-zinc-900">Rôles désignés</legend>
+      <div className="max-h-56 space-y-1 overflow-y-auto">
+        {roles.map((role) => (
+          <label key={role.id} className="flex items-start gap-2 text-sm">
+            <Checkbox
+              checked={selected.includes(role.id)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...selected, role.id]
+                    : selected.filter((id) => id !== role.id),
+                )
+              }
+            />
+            <span>
+              {role.name}
+              <span className="block text-xs text-muted">
+                {role.activeUsers} compte(s) actif(s)
+                {readsBordereaux
+                  ? role.canReadBordereaux
+                    ? ""
+                    : " · ne voit pas les bordereaux"
+                  : role.canRead
+                    ? ""
+                    : " · ne voit pas les pointages"}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export default function ValidationProcessPage() {
   const queryClient = useQueryClient();
@@ -45,7 +109,11 @@ export default function ValidationProcessPage() {
   const shown = draft ?? data?.published ?? null;
 
   // Modifications non enregistrées du brouillon ; `null` : identique au serveur.
-  const [edited, setEdited] = useState<{ steps: ProcessStep[]; routes: Routes } | null>(null);
+  const [edited, setEdited] = useState<{
+    steps: ProcessStep[];
+    routes: Routes;
+    actions: ChainAction[];
+  } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"publish" | "discard" | null>(null);
   useEffect(() => setEdited(null), [draft?.id]);
@@ -53,13 +121,15 @@ export default function ValidationProcessPage() {
   const saved = useMemo(() => (shown ? readRoutes(shown.steps, shown.transitions) : {}), [shown]);
   const steps = edited?.steps ?? shown?.steps ?? NO_STEPS;
   const routes = edited?.routes ?? saved;
+  const actions = edited?.actions ?? shown?.actions ?? NO_ACTIONS;
   const transitions = useMemo(() => buildTransitions(steps, routes), [steps, routes]);
   const editable = draft !== null;
   const step = steps.find((entry) => entry.key === selected) ?? null;
+  const action = actions.find((entry) => actionId(entry.key) === selected) ?? null;
   const roles = data?.roles;
 
   const actors = useCallback(
-    (entry: ProcessStep) => {
+    (entry: { roleIds: string[] }) => {
       const names = stepRoles(entry, roles ?? []).map((role) => role.name);
       return names.length > 0 ? names.join(", ") : "Aucun rôle désigné";
     },
@@ -67,7 +137,13 @@ export default function ValidationProcessPage() {
   );
 
   const update = (next: ProcessStep[], nextRoutes: Routes = routes) =>
-    setEdited({ steps: next, routes: nextRoutes });
+    setEdited({ steps: next, routes: nextRoutes, actions });
+  const setActionRoles = (key: string, roleIds: string[]) =>
+    setEdited({
+      steps,
+      routes,
+      actions: actions.map((entry) => (entry.key === key ? { ...entry, roleIds } : entry)),
+    });
   const patch = (key: string, change: Partial<ProcessStep>) =>
     update(steps.map((entry) => (entry.key === key ? { ...entry, ...change } : entry)));
   const insert = (index: number, added: ProcessStep = newStep()) => {
@@ -103,7 +179,7 @@ export default function ValidationProcessPage() {
     onError: onError("Brouillon impossible"),
   });
   const saveMutation = useMutation({
-    mutationFn: () => processApi.saveDraft(steps, transitions),
+    mutationFn: () => processApi.saveDraft(steps, transitions, actions),
     onSuccess: (next) => {
       apply(next);
       toast({ title: "Brouillon enregistré" });
@@ -147,30 +223,30 @@ export default function ValidationProcessPage() {
     <div className="space-y-4">
       <PageHeader
         title="Processus de validation"
-        description="Les étapes qu'un pointage franchit avant d'être payable ; elles peuvent dépendre de son site et de son activité. Une nouvelle version vaut pour les pointages saisis après sa publication ; les autres gardent la leur."
+        description="La chaîne de la saisie à l'export MVola, et qui fait chaque étape. Les validations de pointage peuvent dépendre du site et de l'activité ; leur ordre vaut pour les pointages saisis après la publication. Les acteurs des étapes fixes changent dès la publication."
         action={
           draft ? (
             <>
               <Button variant="outline" onClick={() => setConfirm("discard")}>
-                Abandonner le brouillon
+                <X className="h-4 w-4" aria-hidden /> Abandonner le brouillon
               </Button>
               <Button
                 variant="outline"
                 disabled={!edited || invalidLabel || emptyCondition || saveMutation.isPending}
                 onClick={() => saveMutation.mutate()}
               >
-                Enregistrer
+                <Save className="h-4 w-4" aria-hidden /> Enregistrer
               </Button>
               <Button
                 disabled={edited !== null || problems.length > 0}
                 onClick={() => setConfirm("publish")}
               >
-                Publier
+                <Send className="h-4 w-4" aria-hidden /> Publier
               </Button>
             </>
           ) : (
             <Button disabled={createMutation.isPending} onClick={() => createMutation.mutate()}>
-              Préparer une nouvelle version
+              <FilePlus2 className="h-4 w-4" aria-hidden /> Préparer une nouvelle version
             </Button>
           )
         }
@@ -185,6 +261,12 @@ export default function ValidationProcessPage() {
         {draft && <Badge variant="warning">Brouillon de la version {draft.version}</Badge>}
         {edited && <Badge variant="info">Modifications non enregistrées</Badge>}
       </div>
+
+      {!editable && (
+        <p className="text-sm text-muted">
+          Version en service, en lecture seule. Préparez une nouvelle version pour la modifier.
+        </p>
+      )}
 
       {problems.length > 0 && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
@@ -202,6 +284,7 @@ export default function ValidationProcessPage() {
           steps={steps}
           transitions={transitions}
           choices={data}
+          actions={actions}
           actors={actors}
           editable={editable}
           selected={selected}
@@ -214,12 +297,20 @@ export default function ValidationProcessPage() {
           <div>
             <h2 className="mb-2 text-sm font-semibold text-zinc-900">Étapes</h2>
             <ol className="space-y-1">
-              {steps.map((entry, position) => (
-                <li key={entry.key}>
+              {[
+                ...actions
+                  .filter((entry) => entry.key === "ENTRY")
+                  .map((entry) => ({ id: actionId(entry.key), label: entry.label })),
+                ...steps.map((entry) => ({ id: entry.key, label: entry.label })),
+                ...actions
+                  .filter((entry) => entry.key !== "ENTRY")
+                  .map((entry) => ({ id: actionId(entry.key), label: entry.label })),
+              ].map((entry, position) => (
+                <li key={entry.id}>
                   <button
                     type="button"
-                    aria-pressed={selected === entry.key}
-                    onClick={() => setSelected(entry.key)}
+                    aria-pressed={selected === entry.id}
+                    onClick={() => setSelected(entry.id)}
                     className="alterra-focus w-full rounded-md px-2 py-1 text-left text-sm hover:bg-zinc-100 aria-pressed:bg-zinc-100 aria-pressed:font-semibold"
                   >
                     {position + 1}. {entry.label}
@@ -238,12 +329,31 @@ export default function ValidationProcessPage() {
                     variant="outline"
                     onClick={() => insert(steps.length, TECHNICAL_STEP)}
                   >
-                    Remettre la validation technique
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Remettre la validation
+                    technique
                   </Button>
                 )}
               </div>
             )}
           </div>
+
+          {action && (
+            <div className="space-y-3 border-t border-zinc-200 pt-3">
+              <p className="text-sm font-semibold text-zinc-900">{action.label}</p>
+              <p className="text-sm text-muted">
+                {action.decides
+                  ? "Les rôles désignés valident ou refusent."
+                  : "Les rôles désignés exécutent l'action, sans valider ni refuser."}
+              </p>
+              <RoleChoices
+                roles={data.roles}
+                selected={action.roleIds}
+                readsBordereaux={action.key !== "ENTRY"}
+                disabled={!editable}
+                onChange={(roleIds) => setActionRoles(action.key, roleIds)}
+              />
+            </div>
+          )}
 
           {step && (
             <div className="space-y-3 border-t border-zinc-200 pt-3">
@@ -271,40 +381,18 @@ export default function ValidationProcessPage() {
                 </Select>
               </div>
 
-              {step.requiredPermission ? (
+              {step.key === SITE_KEY && (
                 <p className="text-sm text-muted">
-                  {step.key === SITE_KEY &&
-                    "Étape verrouillée : contrôle biométrique et validation sur téléphone. "}
-                  Faite par les rôles qui en ont le droit : {actors(step)}.
+                  Étape verrouillée : contrôle biométrique et validation sur téléphone. Seuls ses
+                  acteurs se choisissent.
                 </p>
-              ) : (
-                <fieldset className="space-y-1" disabled={!editable}>
-                  <legend className="text-sm font-medium text-zinc-900">Rôles désignés</legend>
-                  <div className="max-h-48 space-y-1 overflow-y-auto">
-                    {data.roles.map((role) => (
-                      <label key={role.id} className="flex items-start gap-2 text-sm">
-                        <Checkbox
-                          checked={step.roleIds.includes(role.id)}
-                          onChange={(event) =>
-                            patch(step.key, {
-                              roleIds: event.target.checked
-                                ? [...step.roleIds, role.id]
-                                : step.roleIds.filter((id) => id !== role.id),
-                            })
-                          }
-                        />
-                        <span>
-                          {role.name}
-                          <span className="block text-xs text-muted">
-                            {role.activeUsers} compte(s) actif(s)
-                            {role.canRead ? "" : " · ne voit pas les pointages"}
-                          </span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
               )}
+              <RoleChoices
+                roles={data.roles}
+                selected={step.roleIds}
+                disabled={!editable}
+                onChange={(roleIds) => patch(step.key, { roleIds })}
+              />
 
               <StepRouteEditor
                 steps={steps}

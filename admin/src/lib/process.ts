@@ -22,6 +22,20 @@ export interface ProcessTransition {
   categoryId?: string | null;
 }
 
+export type ChainActionKey = "ENTRY" | "BORDEREAU" | "FINANCE" | "DG" | "EXPORT";
+
+/** Action fixe de la chaîne, avant ou après les validations de pointage. */
+export interface ChainAction {
+  key: ChainActionKey;
+  label: string;
+  /** Valide ou refuse ; sinon exécute seulement. */
+  decides: boolean;
+  roleIds: string[];
+}
+
+/** Identifiant d'une action fixe dans le schéma, distinct des clés d'étapes. */
+export const actionId = (key: ChainActionKey) => `@${key}`;
+
 export interface ProcessDefinition {
   id: string;
   version: number;
@@ -29,6 +43,7 @@ export interface ProcessDefinition {
   publishedAt: string | null;
   steps: ProcessStep[];
   transitions: ProcessTransition[];
+  actions: ChainAction[];
 }
 
 export interface ProcessRole {
@@ -36,8 +51,7 @@ export interface ProcessRole {
   name: string;
   activeUsers: number;
   canRead: boolean;
-  /** Droits des étapes historiques que ce rôle possède. */
-  permissions: string[];
+  canReadBordereaux: boolean;
 }
 
 export interface ProcessOverview {
@@ -74,13 +88,9 @@ export interface StepLot {
   byLot: number;
 }
 
-/** Rôles autorisés sur une étape : par droit, ou parce qu'ils sont désignés. */
-export function stepRoles(step: ProcessStep, roles: ProcessRole[]): ProcessRole[] {
-  return roles.filter((role) =>
-    step.requiredPermission
-      ? role.permissions.includes(step.requiredPermission)
-      : step.roleIds.includes(role.id),
-  );
+/** Rôles désignés pour une étape ou une action. */
+export function stepRoles(step: { roleIds: string[] }, roles: ProcessRole[]): ProcessRole[] {
+  return roles.filter((role) => step.roleIds.includes(role.id));
 }
 
 /** « L'étape suivante dans la liste », quelle qu'elle soit. */
@@ -218,11 +228,12 @@ export function apiErrorMessage(err: unknown): string {
 export const processApi = {
   overview: () => api.get<ProcessOverview>("/process").then((r) => r.data),
   createDraft: () => api.post<ProcessOverview>("/process/draft").then((r) => r.data),
-  saveDraft: (steps: ProcessStep[], transitions: ProcessTransition[]) =>
+  saveDraft: (steps: ProcessStep[], transitions: ProcessTransition[], actions: ChainAction[]) =>
     api
       .put<ProcessOverview>("/process/draft", {
         steps: steps.map(({ key, label, mode, roleIds }) => ({ key, label, mode, roleIds })),
         transitions,
+        actions: actions.map(({ key, roleIds }) => ({ key, roleIds })),
       })
       .then((r) => r.data),
   discardDraft: () => api.delete("/process/draft"),

@@ -31,6 +31,24 @@ export interface PermissionGroup {
   roleCount: number;
 }
 
+export interface WorkflowRights {
+  governed: string[];
+  granted: string[];
+}
+
+/** Droits des groupes, corrigés de ceux que le processus de validation attribue. */
+export function effectivePermissions(
+  permissions: Iterable<string>,
+  workflow: WorkflowRights | null | undefined,
+): string[] {
+  const all = new Set(permissions);
+  if (workflow) {
+    workflow.governed.forEach((key) => all.delete(key));
+    workflow.granted.forEach((key) => all.add(key));
+  }
+  return [...all].sort();
+}
+
 export interface AccessRole {
   id: string;
   name: string;
@@ -43,6 +61,8 @@ export interface AccessRole {
   userCount: number;
   /** Horodatage de dernière modification : sert à refuser l'écrasement d'une modification plus récente. */
   version: string;
+  /** Droits décidés par le processus de validation ; `null` : les groupes font foi. */
+  workflow?: WorkflowRights | null;
 }
 
 export interface RoleOption {

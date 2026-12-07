@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { Lock, Save, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { AccessRole, PermissionGroup, PermissionResource } from "../../lib/access";
 import {
@@ -182,9 +182,11 @@ export default function GroupSheet({
             </SheetBody>
             <SheetFooter>
               <Button type="button" variant="outline" className="flex-1" onClick={requestClose}>
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={!canSave} loading={saving}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 {group ? "Enregistrer" : "Créer le groupe"}
               </Button>
             </SheetFooter>

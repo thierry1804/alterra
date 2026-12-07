@@ -1,7 +1,18 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { isAxiosError } from "axios";
-import { UserRound, Pencil, Trash2, Power, PowerOff, Download } from "lucide-react";
+import {
+  UserRound,
+  Pencil,
+  Trash2,
+  Power,
+  PowerOff,
+  Download,
+  Plus,
+  Save,
+  Upload,
+  X,
+} from "lucide-react";
 import { api } from "../lib/api";
 import { EmptyState } from "../components/ui/EmptyState";
 import WorkerDetailDrawer from "../components/workers/WorkerDetailDrawer";
@@ -430,9 +441,11 @@ export default function WorkersPage() {
               onClick={() => void handleExport()}
             />
             <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+              <Upload className="h-4 w-4 shrink-0" aria-hidden />
               Import Excel
             </Button>
             <Button type="button" onClick={openCreate}>
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
               Nouveau MOC
             </Button>
           </div>
@@ -908,9 +921,11 @@ export default function WorkersPage() {
                 className="flex-1"
                 onClick={() => setDialogOpen(false)}
               >
+                <X className="h-4 w-4 shrink-0" aria-hidden />
                 Annuler
               </Button>
               <Button type="submit" className="flex-1" disabled={saveMutation.isPending}>
+                <Save className="h-4 w-4 shrink-0" aria-hidden />
                 Enregistrer
               </Button>
             </SheetFooter>
@@ -930,6 +945,7 @@ export default function WorkersPage() {
           </DialogHeader>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
+              <X className="h-4 w-4 shrink-0" aria-hidden />
               Annuler
             </Button>
             <Button
@@ -938,6 +954,7 @@ export default function WorkersPage() {
               disabled={deleteMutation.isPending}
               onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget)}
             >
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden />
               {deleteMutation.isPending ? "Suppression…" : "Supprimer"}
             </Button>
           </div>
@@ -954,6 +971,7 @@ export default function WorkersPage() {
           </DialogHeader>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setBulkDeleteConfirmOpen(false)}>
+              <X className="h-4 w-4 shrink-0" aria-hidden />
               Annuler
             </Button>
             <Button
@@ -962,6 +980,7 @@ export default function WorkersPage() {
               disabled={bulkDeleteMutation.isPending}
               onClick={() => bulkDeleteMutation.mutate()}
             >
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden />
               {bulkDeleteMutation.isPending ? "Suppression…" : "Supprimer"}
             </Button>
           </div>

@@ -93,7 +93,7 @@ const processFixture = (overrides: Partial<ProcessOverview> = {}): ProcessOvervi
         label: "Validation site",
         mode: "UNIT",
         requiredPermission: "pointage:valider_site",
-        roleIds: [],
+        roleIds: ["chef"],
       },
       {
         key: "STEP_A",
@@ -104,6 +104,7 @@ const processFixture = (overrides: Partial<ProcessOverview> = {}): ProcessOvervi
       },
     ],
     transitions: [],
+    actions: [],
   },
   draft: null,
   problems: [],
@@ -116,9 +117,9 @@ const processFixture = (overrides: Partial<ProcessOverview> = {}): ProcessOvervi
       name: "Chef de site",
       activeUsers: 2,
       canRead: true,
-      permissions: ["pointage:valider_site"],
+      canReadBordereaux: false,
     },
-    { id: "agro", name: "Agronome", activeUsers: 0, canRead: true, permissions: [] },
+    { id: "agro", name: "Agronome", activeUsers: 0, canRead: true, canReadBordereaux: false },
   ],
   ...overrides,
 });
