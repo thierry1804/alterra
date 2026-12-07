@@ -15,6 +15,7 @@ import { formatDate } from "../../lib/referentials";
 import { useAuth } from "../../hooks/useAuth";
 import { hasPermission } from "../../lib/permissions";
 import CorrectionForm from "./CorrectionForm";
+import PointageHistory from "./PointageHistory";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { IconButton } from "../ui/IconButton";
@@ -284,24 +285,11 @@ export default function PointageDetailDrawer({
             )}
           </div>
 
-          <details className="group rounded-md border border-zinc-200 px-3 py-2 text-sm">
-            <summary className="flex cursor-pointer select-none items-center justify-between font-medium text-zinc-900">
-              Historique validation
-              <ChevronDown className="h-4 w-4 text-zinc-400 transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="mt-2">
-              {pointage.rejectionReason ? (
-                // validatedAt est renseigné aussi bien à la validation qu'au rejet (horodatage du
-                // traitement) — le motif de rejet doit primer, sinon un rejet s'affiche "Validé".
-                <p className="text-red-700">Rejet : {pointage.rejectionReason}</p>
-              ) : pointage.validatedAt ? (
-                <p className="text-zinc-600">Validé le {formatDate(pointage.validatedAt)}</p>
-              ) : (
-                <p className="text-zinc-500">Pas encore traité</p>
-              )}
-              {pointage.notes && <p className="mt-1 text-zinc-600">Notes : {pointage.notes}</p>}
-            </div>
-          </details>
+          <section className="space-y-3 rounded-md border border-zinc-200 px-3 py-2 text-sm">
+            <h3 className="font-medium text-zinc-900">Historique de validation</h3>
+            <PointageHistory pointageId={pointage.id} />
+            {pointage.notes && <p className="text-zinc-600">Notes : {pointage.notes}</p>}
+          </section>
 
           {pointage.photoKey && (
             <div className="space-y-2">

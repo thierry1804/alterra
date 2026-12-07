@@ -6,6 +6,7 @@ import { can, requirePermission } from "../middleware/rbac.js";
 import { validate } from "../middleware/validate.js";
 import { syncPointageBatch } from "../services/pointages/sync.service.js";
 import { listPointages } from "../services/pointages/list.service.js";
+import { getPointageHistory } from "../services/pointages/history.service.js";
 import {
   getPointageSynthesis,
   type SynthesisResponse,
@@ -217,6 +218,20 @@ pointagesRouter.post(
         userAgent: req.headers["user-agent"],
       });
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+pointagesRouter.get(
+  "/pointages/:id/history",
+  requireAuth,
+  requirePermission("pointage:lecture"),
+  validate(pointageIdParams, "params"),
+  async (req, res, next) => {
+    try {
+      res.json(await getPointageHistory(req.params.id as string));
     } catch (err) {
       next(err);
     }

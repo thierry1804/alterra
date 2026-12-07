@@ -84,6 +84,7 @@ describe("route access", () => {
     const before = new Set(baseline.map(routeKey));
     const allowed = new Set([
       "GET /api/v1/pointages/synthese",
+      "GET /api/v1/pointages/:id/history",
       "POST /api/v1/pointages/validate-technical",
       "GET /api/v1/bordereaux",
       "POST /api/v1/payments/:id/adjustments",
