@@ -6,6 +6,7 @@ vi.mock("../lib/prisma.js", () => ({
     payment: { count: vi.fn() },
     bordereau: { count: vi.fn() },
     processStep: { findMany: vi.fn() },
+    customReport: { count: vi.fn() },
   },
 }));
 
@@ -30,6 +31,7 @@ describe("nav counts", () => {
     vi.mocked(prisma.pointage.count).mockResolvedValue(3);
     vi.mocked(prisma.payment.count).mockResolvedValue(5);
     vi.mocked(prisma.bordereau.count).mockResolvedValue(2);
+    vi.mocked(prisma.customReport.count).mockResolvedValue(0);
   });
 
   it("counts technical validations for a role without dashboard access", async () => {
@@ -43,6 +45,7 @@ describe("nav counts", () => {
       export: 0,
       steps: 0,
       hasSteps: false,
+      hasReports: false,
     });
     expect(prisma.pointage.count).toHaveBeenCalledTimes(1);
     expect(prisma.pointage.count).toHaveBeenCalledWith({

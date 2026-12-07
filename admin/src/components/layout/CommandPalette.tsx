@@ -27,13 +27,13 @@ interface CommandPaletteProps {
 export default function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { hasSteps } = useNavCounts();
+  const { hasSteps, hasReports } = useNavCounts();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
   const entries = useMemo<PaletteEntry[]>(() => {
-    const pages: PaletteEntry[] = navItemsForUser(user, hasSteps).map((item) => ({
+    const pages: PaletteEntry[] = navItemsForUser(user, hasSteps, hasReports).map((item) => ({
       id: `page:${item.path}`,
       group: "Pages",
       label: item.label,
@@ -71,7 +71,7 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
       },
     ];
     return [...pages, ...actions.filter((action) => hasPermission(user, action.requires))];
-  }, [user, hasSteps]);
+  }, [user, hasSteps, hasReports]);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();

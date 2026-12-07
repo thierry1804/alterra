@@ -19,6 +19,8 @@ export interface NavCounts {
   /** Étapes ajoutées du processus confiées au rôle. */
   steps: number;
   hasSteps: boolean;
+  /** Des rapports personnalisés sont visibles par l'utilisateur. */
+  hasReports: boolean;
 }
 
 const REFRESH_MS = 60_000;
@@ -66,5 +68,6 @@ export function useNavCounts(): NavCounts {
     export: pending.data?.export ?? 0,
     steps: pending.data?.steps ?? 0,
     hasSteps: pending.data?.hasSteps ?? false,
+    hasReports: pending.data?.hasReports ?? false,
   };
 }

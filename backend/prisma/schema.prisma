@@ -175,19 +175,20 @@ model User {
 /// Rôle d'accès : un ensemble de groupes de permissions et une portée de données. Les rôles
 /// `isSystem` (Administrateur, Chef de service, Chef d'équipe) ne peuvent pas être supprimés.
 model AccessRole {
-  id             String            @id @default(uuid()) @db.Uuid
-  name           String            @unique
+  id             String              @id @default(uuid()) @db.Uuid
+  name           String              @unique
   description    String?
-  isSystem       Boolean           @default(false)
+  isSystem       Boolean             @default(false)
   scope          AccessScope
-  mfaRequired    Boolean           @default(false)
+  mfaRequired    Boolean             @default(false)
   groups         AccessRoleGroup[]
   users          User[]
   processActions ProcessActor[]
+  sharedReports  CustomReportShare[]
   /// Étapes ajoutées du processus de validation confiées à ce rôle.
   processSteps   ProcessStepRole[]
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 }
 
 /// Paquet de permissions réutilisable par plusieurs rôles. Les clés viennent du catalogue du code
@@ -972,4 +973,28 @@ model ProcessActor {
   role          AccessRole        @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@id([processId, permissionKey, roleId])
+}
+
+/// Rapport composé par un utilisateur, recalculé à chaque ouverture.
+model CustomReport {
+  id          String              @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  definition  Json
+  ownerId     String              @db.Uuid
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  shares      CustomReportShare[]
+
+  @@index([ownerId])
+}
+
+model CustomReportShare {
+  reportId String       @db.Uuid
+  report   CustomReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  roleId   String       @db.Uuid
+  role     AccessRole   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, roleId])
+  @@index([roleId])
 }

@@ -29,6 +29,10 @@ const AUTHENTICATED_WITHOUT_PERMISSION = new Set([
   "GET /api/v1/me",
   "GET /api/v1/nav/counts",
   "GET /api/v1/app-settings/map-key",
+  // Rapports personnalisés : accès réservé à l'auteur et aux rôles destinataires (service).
+  "GET /api/v1/custom-reports",
+  "GET /api/v1/custom-reports/:id/run",
+  "GET /api/v1/custom-reports/:id/export",
   "GET /api/v1/notifications",
   "PATCH /api/v1/notifications/:id/read",
   "DELETE /api/v1/notifications/push-subscribe",
@@ -124,6 +128,14 @@ describe("route access", () => {
       "POST /api/v1/validation-steps/:key/validate-lot",
       "POST /api/v1/pointages/:id/step-approve",
       "POST /api/v1/pointages/:id/step-reject",
+      "GET /api/v1/custom-reports",
+      "GET /api/v1/custom-reports/catalog",
+      "POST /api/v1/custom-reports",
+      "POST /api/v1/custom-reports/preview",
+      "PUT /api/v1/custom-reports/:id",
+      "DELETE /api/v1/custom-reports/:id",
+      "GET /api/v1/custom-reports/:id/run",
+      "GET /api/v1/custom-reports/:id/export",
     ]);
     const added = routes.map(routeKey).filter((key) => !before.has(key));
     expect(added.filter((key) => !allowed.has(key) && !key.includes("/api/v1/access/"))).toEqual(

@@ -230,6 +230,12 @@ export const SYSTEM_GROUPS: readonly SystemGroup[] = [
       "biometrie:gabarits_lecture",
     ],
   },
+  {
+    id: groupId(42),
+    code: "G42",
+    name: "Rapports — conception",
+    permissions: ["rapport:concevoir"],
+  },
 ];
 
 export const SYSTEM_ROLE_IDS = {
@@ -293,6 +299,7 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       "G31",
       "G32",
       "G41",
+      "G42",
     ],
   },
   {

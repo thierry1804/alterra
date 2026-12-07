@@ -170,6 +170,7 @@ export const PERMISSION_CATALOG = [
     actions: [
       { action: "generation", label: "Rapports hebdomadaires et journaliers" },
       { action: "analyse", label: "Rapports d'analyse et exports" },
+      { action: "concevoir", label: "Concevoir et partager des rapports" },
     ],
   },
   {

@@ -27,6 +27,7 @@ import AccessRolesPage from "./pages/AccessRoles";
 import TechnicalValidationPage from "./pages/TechnicalValidation";
 import BordereauxPage from "./pages/Bordereaux";
 import StepValidationsPage from "./pages/StepValidations";
+import CustomReportsPage from "./pages/CustomReports";
 import ValidationProcessPage from "./pages/ValidationProcess";
 import MvolaExportPage from "./pages/MvolaExport";
 import { Toaster } from "./components/ui/toaster";
@@ -93,6 +94,7 @@ export default function App() {
                 element={guard("/validation-technique", <TechnicalValidationPage />)}
               />
               <Route path="/validations" element={guard("/validations", <StepValidationsPage />)} />
+              <Route path="/mes-rapports" element={guard("/mes-rapports", <CustomReportsPage />)} />
               <Route path="/processus" element={guard("/processus", <ValidationProcessPage />)} />
               <Route path="/badges" element={guard("/badges", <BadgesPage />)} />
               <Route path="/sites" element={guard("/sites", <SitesPage />)} />

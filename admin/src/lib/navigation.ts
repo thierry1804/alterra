@@ -4,6 +4,7 @@ import {
   Activity,
   ClipboardCheck,
   ClipboardList,
+  FileBarChart,
   FileCheck,
   FileSpreadsheet,
   CreditCard,
@@ -36,6 +37,8 @@ export interface NavItem {
   badge?: "requests" | "pointages" | "payments" | "technical" | "bordereaux" | "export" | "steps";
   /** Visible seulement si le processus confie une étape au rôle. */
   assignedStepsOnly?: boolean;
+  /** Visible pour qui conçoit des rapports ou en a reçu. */
+  reportsOnly?: boolean;
 }
 
 export const NAV_SECTIONS = ["Pilotage", "Opérations", "Référentiels", "Administration"] as const;
@@ -129,6 +132,14 @@ export const NAV_ITEMS: NavItem[] = [
     section: "Opérations",
   },
   {
+    label: "Mes rapports",
+    path: "/mes-rapports",
+    icon: FileBarChart,
+    access: { all: [] },
+    section: "Pilotage",
+    reportsOnly: true,
+  },
+  {
     label: "Travailleurs",
     path: "/workers",
     icon: UsersRound,
@@ -215,15 +226,23 @@ export function navTrail(pathname: string): { section: string; label: string } |
   return item ? { section: item.section ?? "Navigation", label: item.label } : null;
 }
 
-export function navItemsForUser(user: AuthUser | null | undefined, hasSteps = false): NavItem[] {
+export function navItemsForUser(
+  user: AuthUser | null | undefined,
+  hasSteps = false,
+  hasReports = false,
+): NavItem[] {
+  const designs = !!user?.permissions.includes("rapport:concevoir");
   return NAV_ITEMS.filter(
-    (item) => canAccess(user, item.access) && (hasSteps || !item.assignedStepsOnly),
+    (item) =>
+      canAccess(user, item.access) &&
+      (hasSteps || !item.assignedStepsOnly) &&
+      (designs || hasReports || !item.reportsOnly),
   );
 }
 
 /** Page d'accueil du rôle. Un rôle qui n'a que des étapes ajoutées arrive sur ses validations. */
 export function homePath(user: AuthUser | null | undefined): string | undefined {
-  return navItemsForUser(user)[0]?.path ?? navItemsForUser(user, true)[0]?.path;
+  return navItemsForUser(user)[0]?.path ?? navItemsForUser(user, true, true)[0]?.path;
 }
 
 export function accessForPath(path: string): Access | undefined {
@@ -233,10 +252,11 @@ export function accessForPath(path: string): Access | undefined {
 export function navItemsBySection(
   user: AuthUser | null | undefined,
   hasSteps = false,
+  hasReports = false,
 ): globalThis.Map<string, NavItem[]> {
   const grouped = new globalThis.Map<string, NavItem[]>();
 
-  navItemsForUser(user, hasSteps).forEach((item) => {
+  navItemsForUser(user, hasSteps, hasReports).forEach((item) => {
     const section = item.section ?? "Navigation";
     const current = grouped.get(section) ?? [];
     current.push(item);

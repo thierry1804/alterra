@@ -14,6 +14,8 @@ export interface NavCounts {
   steps: number;
   /** Faux : le rôle n'a aucune étape ajoutée, le menu « Autres validations » reste masqué. */
   hasSteps: boolean;
+  /** Des rapports personnalisés, les siens ou partagés avec son rôle. */
+  hasReports: boolean;
 }
 
 const NOTHING: NavCounts = {
@@ -24,6 +26,7 @@ const NOTHING: NavCounts = {
   export: 0,
   steps: 0,
   hasSteps: false,
+  hasReports: false,
 };
 
 /**
@@ -31,8 +34,12 @@ const NOTHING: NavCounts = {
  * le traiter : la route est ouverte à tout compte connecté, sans exiger l'accès au tableau de bord.
  */
 export async function getNavCounts(user: AuthUser, requestedSiteId?: string): Promise<NavCounts> {
+  const hasReports =
+    (await prisma.customReport.count({
+      where: { OR: [{ ownerId: user.sub }, { shares: { some: { roleId: user.roleId } } }] },
+    })) > 0;
   // Un compte limité à un site ou à une équipe ne choisit pas son site.
-  if (user.scope !== "TOUS" && !user.siteId) return NOTHING;
+  if (user.scope !== "TOUS" && !user.siteId) return { ...NOTHING, hasReports };
   const siteId = user.scope === "TOUS" ? requestedSiteId : user.siteId!;
   // La portée d'équipe est ajoutée par l'extension RLS sur les pointages et les paiements.
   const bySite = siteId ? { worker: { siteId } } : {};
@@ -86,5 +93,6 @@ export async function getNavCounts(user: AuthUser, requestedSiteId?: string): Pr
     export: toExport,
     steps,
     hasSteps: assigned.length > 0,
+    hasReports,
   };
 }
