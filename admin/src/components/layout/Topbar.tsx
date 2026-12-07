@@ -24,7 +24,14 @@ export default function Topbar({ onOpenPalette }: TopbarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
 
   const decidesRequests = can("demande:decider");
-  const todo = decidesRequests ? counts.requests + counts.pointages : counts.pointages;
+  // Sans file de demandes, la cloche mène à l'écran de validation propre au rôle.
+  const validatesTechnically = can("pointage:valider_technique");
+  const bellPath = validatesTechnically ? "/validation-technique" : "/pointages";
+  const todo = decidesRequests
+    ? counts.requests + counts.pointages
+    : validatesTechnically
+      ? counts.technical
+      : counts.pointages;
   const initials = user ? `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() : "-";
 
   useEffect(() => {
@@ -110,9 +117,10 @@ export default function Topbar({ onOpenPalette }: TopbarProps) {
         </div>
       ) : (
         <Link
-          to="/pointages"
+          to={bellPath}
           className="alterra-focus relative grid h-9 w-9 place-items-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50"
           aria-label={todo > 0 ? `${todo} élément(s) à traiter` : "Rien à traiter"}
+          title={validatesTechnically ? `${todo} pointage(s) à valider techniquement` : undefined}
         >
           <Bell className="h-4 w-4" aria-hidden />
           {todo > 0 && (

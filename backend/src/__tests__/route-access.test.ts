@@ -27,6 +27,7 @@ const ALL_ROLES = LEGACY_ROLES.map((role) => role.code);
 
 const AUTHENTICATED_WITHOUT_PERMISSION = new Set([
   "GET /api/v1/me",
+  "GET /api/v1/nav/counts",
   "GET /api/v1/app-settings/map-key",
   "GET /api/v1/notifications",
   "PATCH /api/v1/notifications/:id/read",
@@ -83,6 +84,7 @@ describe("route access", () => {
   it("only adds the access administration and technical validation routes", () => {
     const before = new Set(baseline.map(routeKey));
     const allowed = new Set([
+      "GET /api/v1/nav/counts",
       "GET /api/v1/pointages/synthese",
       "GET /api/v1/pointages/:id/history",
       "POST /api/v1/pointages/validate-technical",

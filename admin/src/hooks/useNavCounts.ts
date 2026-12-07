@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
-import type { DashboardSummary } from "../lib/dashboard";
 import {
   fetchActivityRequests,
   fetchClarificationRequests,
@@ -27,11 +26,13 @@ export function useNavCounts(): NavCounts {
   const decidesRequests = hasPermission(user, "demande:decider");
   const [siteId] = useSiteScope();
 
-  const kpis = useQuery({
-    queryKey: ["dashboard", "kpis", siteId],
+  const pending = useQuery({
+    queryKey: ["nav", "counts", siteId],
     queryFn: () =>
       api
-        .get<DashboardSummary>("/dashboard/kpis", { params: { siteId: siteId || undefined } })
+        .get<Omit<NavCounts, "requests">>("/nav/counts", {
+          params: { siteId: siteId || undefined },
+        })
         .then((r) => r.data),
     refetchInterval: REFRESH_MS,
     staleTime: REFRESH_MS,
@@ -55,10 +56,10 @@ export function useNavCounts(): NavCounts {
 
   return {
     requests: requests.data ?? 0,
-    pointages: kpis.data?.kpis.pendingPointages ?? 0,
-    payments: kpis.data?.kpis.pendingPaymentsCount ?? 0,
-    technical: kpis.data?.kpis.pendingTechnicalPointages ?? 0,
-    bordereaux: kpis.data?.kpis.bordereauxToValidate ?? 0,
-    export: kpis.data?.kpis.bordereauxToExport ?? 0,
+    pointages: pending.data?.pointages ?? 0,
+    payments: pending.data?.payments ?? 0,
+    technical: pending.data?.technical ?? 0,
+    bordereaux: pending.data?.bordereaux ?? 0,
+    export: pending.data?.export ?? 0,
   };
 }
