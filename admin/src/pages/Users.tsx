@@ -13,6 +13,7 @@ import {
   Pencil,
   KeyRound,
   UserX,
+  UserCheck,
   Download,
   Eye,
   EyeOff,
@@ -59,6 +60,7 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { toast } from "../hooks/use-toast";
+import { useConfirm } from "../hooks/useConfirm";
 import { TableQueryError } from "../components/ui/QueryError";
 
 interface UserForm {
@@ -89,6 +91,7 @@ function generateClientPassword(length = 12): string {
 
 export default function UsersPage() {
   const queryClient = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useState("");
   const [searchParams] = useSearchParams();
   const [roleFilter, setRoleFilter] = useState(searchParams.get("roleId") ?? "");
@@ -255,6 +258,22 @@ export default function UsersPage() {
     },
   });
 
+  const reactivateMutation = useMutation({
+    mutationFn: (user: AppUser) => api.patch(`/users/${user.id}`, { active: true }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      toast({ title: "Utilisateur réactivé" });
+    },
+    onError: (err) => {
+      const message = isAxiosError(err) ? err.response?.data?.message : "Erreur";
+      toast({
+        title: "Réactivation échouée",
+        description: String(message),
+        variant: "destructive",
+      });
+    },
+  });
+
   function openCreate() {
     setEditing(null);
     setForm({ ...emptyForm, roleId: roleOptions[0]?.id ?? "", siteId: sites[0]?.id ?? "" });
@@ -333,7 +352,16 @@ export default function UsersPage() {
           size="sm"
           variant="outline"
           disabled={bulkDeactivateMutation.isPending}
-          onClick={() => bulkDeactivateMutation.mutate()}
+          onClick={() =>
+            confirm(
+              {
+                title: `Désactiver ${selection.selectedCount} compte(s) ?`,
+                description: "Les personnes concernées sont déconnectées immédiatement.",
+                confirmLabel: "Désactiver",
+              },
+              () => bulkDeactivateMutation.mutate(),
+            )
+          }
         >
           <UserX className="h-3.5 w-3.5" aria-hidden />
           Désactiver
@@ -459,7 +487,16 @@ export default function UsersPage() {
                           resetPasswordMutation.isPending &&
                           resetPasswordMutation.variables?.id === user.id
                         }
-                        onClick={() => resetPasswordMutation.mutate(user)}
+                        onClick={() =>
+                          confirm(
+                            {
+                              title: "Réinitialiser le mot de passe ?",
+                              description: `Le mot de passe actuel de ${user.firstName} ${user.lastName} ne fonctionnera plus.`,
+                              confirmLabel: "Réinitialiser",
+                            },
+                            () => resetPasswordMutation.mutate(user),
+                          )
+                        }
                       />
                       {user.active && (
                         <IconButton
@@ -470,7 +507,28 @@ export default function UsersPage() {
                             deactivateMutation.isPending &&
                             deactivateMutation.variables?.id === user.id
                           }
-                          onClick={() => deactivateMutation.mutate(user)}
+                          onClick={() =>
+                            confirm(
+                              {
+                                title: "Désactiver ce compte ?",
+                                description: `${user.firstName} ${user.lastName} est déconnecté immédiatement. Le compte pourra être réactivé.`,
+                                confirmLabel: "Désactiver",
+                              },
+                              () => deactivateMutation.mutate(user),
+                            )
+                          }
+                        />
+                      )}
+                      {!user.active && (
+                        <IconButton
+                          icon={UserCheck}
+                          label="Réactiver"
+                          variant="brand"
+                          loading={
+                            reactivateMutation.isPending &&
+                            reactivateMutation.variables?.id === user.id
+                          }
+                          onClick={() => reactivateMutation.mutate(user)}
                         />
                       )}
                     </RowActions>
@@ -625,6 +683,8 @@ export default function UsersPage() {
           </form>
         </SheetContent>
       </Sheet>
+
+      {dialog}
 
       <Dialog open={!!tempPassword} onOpenChange={() => setTempPassword(null)}>
         <DialogContent>

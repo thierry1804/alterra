@@ -43,6 +43,13 @@ export interface WorkerRequestRow {
 export interface ClarificationRequestRow {
   id: string;
   pointageId: string;
+  /** Absent d'une copie hors ligne enregistrée avant son ajout. */
+  pointage?: {
+    date: string;
+    quantity: string;
+    worker: { firstName: string; lastName: string; matricule: string };
+    subActivity: { label: string };
+  };
   question: string;
   requestedPhoto: boolean;
   status: ClarificationStatus;

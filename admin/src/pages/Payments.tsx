@@ -9,7 +9,6 @@ import {
   RefreshCw,
   ShieldAlert,
   Wallet,
-  FileCheck,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -23,7 +22,6 @@ import {
   PAYMENT_STATUS_LABELS,
   periodToExportParam,
   RECONCILIATION_LABELS,
-  type GenerateBordereauxResult,
   type PaymentRow,
 } from "../lib/payments";
 import { exportToExcel } from "../components/ui/data-table/exportToExcel";
@@ -36,6 +34,7 @@ import BordereauxList from "../components/payments/BordereauxList";
 import MvolaExportHistory from "../components/payments/MvolaExportHistory";
 import MvolaExportButton from "../components/payments/MvolaExportButton";
 import MvolaImportDialog from "../components/payments/MvolaImportDialog";
+import GenerateBordereauButton from "../components/payments/GenerateBordereauButton";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -52,7 +51,6 @@ export default function PaymentsPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
-  const [generateCorrectionsWarning, setGenerateCorrectionsWarning] = useState<string | null>(null);
 
   const listPeriod = useMemo(() => periodToExportParam(periodIso), [periodIso]);
   const referenceYear = periodIso.match(/^(\d{4})-W/)?.[1];
@@ -90,50 +88,6 @@ export default function PaymentsPage() {
       total: rows.length,
     };
   }, [rows]);
-
-  const generateMutation = useMutation({
-    mutationFn: (force?: boolean) =>
-      api.post<GenerateBordereauxResult>("/payments/generate", {
-        periodIso,
-        referenceYear: Number(periodIso.match(/^(\d{4})-W/)?.[1]),
-        siteId: siteId || undefined,
-        force,
-      }),
-    onSuccess: (res) => {
-      setGenerateCorrectionsWarning(null);
-      const { bordereaux, skippedSites } = res.data;
-      const dropped = bordereaux.reduce((sum, item) => sum + item.droppedAdjustments, 0);
-      const skipped =
-        skippedSites.length > 0
-          ? ` — ignoré : ${skippedSites.map((site) => site.siteCode).join(", ")}`
-          : "";
-      toast({
-        title: bordereaux.length > 1 ? "Bordereaux générés" : "Bordereau généré",
-        description: `${bordereaux.length} bordereau(x), ${res.data.created} ligne(s) créée(s)${skipped}${dropped > 0 ? ` — ${dropped} ajustement(s) non repris (travailleur sans paiement)` : ""}`,
-      });
-      void queryClient.invalidateQueries({ queryKey: ["payments"] });
-      void queryClient.invalidateQueries({ queryKey: ["bordereaux"] });
-    },
-    onError: (err) => {
-      const code = isAxiosError(err) ? err.response?.data?.code : null;
-      const message = isAxiosError(err) ? err.response?.data?.message : "Erreur";
-      if (code === "PAY_HAS_CORRECTIONS") {
-        setGenerateCorrectionsWarning(String(message));
-      } else if (code === "PAY_CONFLICT") {
-        toast({
-          title: "Conflit période",
-          description: String(message),
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: "Génération échouée",
-          description: String(message),
-          variant: "destructive",
-        });
-      }
-    },
-  });
 
   const { data: bordereaux } = useBordereaux(listPeriod, referenceYear, siteId);
   const hasValidatedBordereau = (bordereaux ?? []).some((row) => row.status !== "GENERATED");
@@ -277,20 +231,7 @@ export default function PaymentsPage() {
             className="w-40"
           />
         </div>
-        {canGenerate && (
-          <Button
-            type="button"
-            onClick={() => generateMutation.mutate(undefined)}
-            disabled={generateMutation.isPending}
-          >
-            <FileCheck className="h-4 w-4 shrink-0" aria-hidden />
-            {generateMutation.isPending
-              ? "Génération…"
-              : siteId
-                ? "Générer le bordereau du site"
-                : "Générer pour tous les sites"}
-          </Button>
-        )}
+        {canGenerate && <GenerateBordereauButton periodIso={periodIso} siteId={siteId} />}
         <MvolaExportButton
           periodIso={periodIso}
           siteId={siteId}
@@ -367,17 +308,6 @@ export default function PaymentsPage() {
         busy={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}
         onOpenChange={setDeleteConfirmOpen}
-      />
-
-      <ConfirmDialog
-        open={generateCorrectionsWarning !== null}
-        title="Des paiements ont été corrigés manuellement"
-        description={`${generateCorrectionsWarning}. Continuer quand même ?`}
-        confirmLabel="Régénérer quand même"
-        destructive
-        busy={generateMutation.isPending}
-        onConfirm={() => generateMutation.mutate(true)}
-        onOpenChange={(open) => !open && setGenerateCorrectionsWarning(null)}
       />
 
       <BordereauTable rows={rows} loading={isLoading} onCorrected={() => void refetch()} />

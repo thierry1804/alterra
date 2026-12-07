@@ -30,6 +30,7 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { toast } from "../hooks/use-toast";
+import { useConfirm } from "../hooks/useConfirm";
 
 interface UnitForm {
   code: string;
@@ -40,6 +41,7 @@ const emptyUnitForm: UnitForm = { code: "", label: "" };
 
 export default function UnitsPage() {
   const queryClient = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [unitDialogOpen, setUnitDialogOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
   const [unitForm, setUnitForm] = useState<UnitForm>(emptyUnitForm);
@@ -200,7 +202,16 @@ export default function UnitsPage() {
                           icon={Power}
                           label="Désactiver"
                           variant="destructive"
-                          onClick={() => deactivateUnitMutation.mutate(unit)}
+                          onClick={() =>
+                            confirm(
+                              {
+                                title: `Désactiver l'unité ${unit.label} ?`,
+                                description: "Il ne sera plus proposé à la saisie.",
+                                confirmLabel: "Désactiver",
+                              },
+                              () => deactivateUnitMutation.mutate(unit),
+                            )
+                          }
                         />
                       )}
                     </RowActions>
@@ -270,6 +281,7 @@ export default function UnitsPage() {
           </form>
         </SheetContent>
       </Sheet>
+      {dialog}
     </div>
   );
 }

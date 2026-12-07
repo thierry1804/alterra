@@ -4,6 +4,7 @@ import AppVersion from "../components/AppVersion";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
 import Button from "../components/ui/Button";
+import ConfirmDialog from "../components/ui/ConfirmDialog";
 import ContextHelp, { GlossaryTerm } from "../components/ui/ContextHelp";
 import PageHeader from "../components/ui/PageHeader";
 import StickyAction from "../components/ui/StickyAction";
@@ -34,6 +35,7 @@ export default function Sync() {
       [],
     ) ?? [];
   const [busy, setBusy] = useState(false);
+  const [toDiscard, setToDiscard] = useState<string | null>(null);
 
   const pendingTotal = state.pendingCount + state.syncingCount;
 
@@ -129,7 +131,7 @@ export default function Sync() {
                   type="button"
                   variant="destructive"
                   size="sm"
-                  onClick={() => void discardRejectedPointage(pointage.clientUuid)}
+                  onClick={() => setToDiscard(pointage.clientUuid)}
                 >
                   Abandonner
                 </Button>
@@ -172,6 +174,19 @@ export default function Sync() {
           ))}
         </ul>
       </section>
+
+      <ConfirmDialog
+        open={toDiscard !== null}
+        title="Abandonner ce pointage ?"
+        description="Il sera effacé de ce téléphone et ne sera jamais envoyé. Pour le garder, notez-le avant."
+        confirmLabel="Abandonner"
+        destructive
+        onConfirm={() => {
+          if (toDiscard) void discardRejectedPointage(toDiscard);
+          setToDiscard(null);
+        }}
+        onCancel={() => setToDiscard(null)}
+      />
 
       <InstallCard />
       <AppVersion />

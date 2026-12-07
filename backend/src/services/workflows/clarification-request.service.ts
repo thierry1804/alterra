@@ -83,6 +83,17 @@ export async function listClarificationRequests(
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: pageSize + 1,
     ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
+    // De quoi reconnaître le pointage visé sans autre requête, y compris hors ligne.
+    include: {
+      pointage: {
+        select: {
+          date: true,
+          quantity: true,
+          worker: { select: { firstName: true, lastName: true, matricule: true } },
+          subActivity: { select: { label: true } },
+        },
+      },
+    },
   });
 
   const hasMore = rows.length > pageSize;

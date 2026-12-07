@@ -13,6 +13,8 @@ import {
 import type { Site } from "../lib/referentials";
 import PageHeader, { LoadMoreButton } from "../components/shared/PageHeader";
 import BordereauDetailDrawer from "../components/payments/BordereauDetailDrawer";
+import GenerateBordereauButton from "../components/payments/GenerateBordereauButton";
+import { useCan } from "../hooks/useCan";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Combobox } from "../components/ui/combobox";
@@ -49,6 +51,8 @@ export default function BordereauxPage() {
   const [allPeriods, setAllPeriods] = useState(true);
   const [status, setStatus] = useState<StatusFilter>("TO_VALIDATE");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [newPeriod, setNewPeriod] = useState(currentIsoWeekInput());
+  const canGenerate = useCan()("bordereau:generation");
 
   const listPeriod = useMemo(() => periodToExportParam(periodIso), [periodIso]);
   const referenceYear = periodIso.match(/^(\d{4})-W/)?.[1];
@@ -146,6 +150,28 @@ export default function BordereauxPage() {
         </div>
       </div>
 
+      {canGenerate && (
+        <section
+          aria-label="Créer un bordereau"
+          className="flex flex-wrap items-end gap-4 rounded-xl border border-zinc-200 bg-white p-4"
+        >
+          <div className="space-y-1">
+            <Label htmlFor="bd-new-period">Semaine à payer</Label>
+            <Input
+              id="bd-new-period"
+              type="week"
+              value={newPeriod}
+              onChange={(event) => event.target.value && setNewPeriod(event.target.value)}
+              className="w-40"
+            />
+          </div>
+          <GenerateBordereauButton periodIso={newPeriod} siteId={siteId} />
+          <p className="text-sm text-muted">
+            Le site est celui du filtre ci-dessus ; sans filtre, tous les sites.
+          </p>
+        </section>
+      )}
+
       <FilterChips
         label="Statut des bordereaux"
         value={status}
@@ -193,7 +219,7 @@ export default function BordereauxPage() {
                     }
                     hint={
                       statusCounts.ALL === 0
-                        ? "Les bordereaux apparaissent une fois générés depuis la page Paiements."
+                        ? "Les bordereaux apparaissent une fois générés."
                         : "Choisissez un autre statut, par exemple « Tous »."
                     }
                   />

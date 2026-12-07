@@ -46,10 +46,10 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
         id: "action:bordereau",
         group: "Actions",
         label: "Générer le bordereau MVola",
-        hint: "Paiements",
+        hint: "Bordereaux",
         icon: Download,
-        to: "/payments",
-        requires: "paiement:export",
+        to: "/bordereaux",
+        requires: "bordereau:generation",
       },
       {
         id: "action:import-mvola",

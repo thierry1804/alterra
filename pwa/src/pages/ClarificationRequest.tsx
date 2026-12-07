@@ -19,6 +19,7 @@ import StickyAction from "../components/ui/StickyAction";
 import { LoadingScreen, EmptyHint } from "../components/ui/feedback";
 import { IconSync, IconSend, IconCheck } from "../components/icons";
 import { cn } from "../lib/cn";
+import { formatDay } from "../lib/format-day";
 import {
   clarificationStatusClass,
   clarificationStatusLabel,
@@ -132,8 +133,8 @@ export default function ClarificationRequest() {
         const activity = activitiesMap.get(pointage.subActivityId);
         const label =
           worker && activity
-            ? `${worker.lastName} ${worker.firstName} · ${activity.label} · ${pointage.date}`
-            : `${pointage.id.slice(0, 8)} · ${pointage.date}`;
+            ? `${worker.lastName} ${worker.firstName} · ${activity.label} · ${formatDay(pointage.date)}`
+            : `${pointage.id.slice(0, 8)} · ${formatDay(pointage.date)}`;
         return { id: pointage.id, label };
       });
   }, [pendingPointages, workersMap, activitiesMap, queuedCreations]);
@@ -364,10 +365,24 @@ export default function ClarificationRequest() {
             <article key={request.id} className="rounded-2xl border border-zinc-200 bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-zinc-900">
-                    Pointage <span className="alterra-num">{request.pointageId.slice(0, 8)}</span>
+                  {request.pointage ? (
+                    <>
+                      <p className="text-sm font-medium text-zinc-900">
+                        {request.pointage.worker.lastName} {request.pointage.worker.firstName}
+                      </p>
+                      <p className="text-xs text-zinc-700">
+                        {request.pointage.subActivity.label} · {Number(request.pointage.quantity)} ·{" "}
+                        {formatDay(request.pointage.date)}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm font-medium text-zinc-900">
+                      Pointage <span className="alterra-num">{request.pointageId.slice(0, 8)}</span>
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-zinc-500">
+                    Demandé le {formatDate(request.createdAt)}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-500">{formatDate(request.createdAt)}</p>
                 </div>
                 <span
                   className={cn(

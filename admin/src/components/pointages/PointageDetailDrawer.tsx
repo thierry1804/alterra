@@ -343,6 +343,7 @@ export default function PointageDetailDrawer({
             <CorrectionForm
               pointage={pointage}
               subActivities={subActivities}
+              siteId={worker?.siteId}
               onSuccess={() => {
                 setShowCorrection(false);
                 advanceOrClose();

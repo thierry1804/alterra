@@ -24,8 +24,8 @@ function useSyncSummary(): {
   pending: number;
 } {
   const state = useSyncState();
-  const pending =
-    state.pendingCount + state.syncingCount + state.queuePendingCount + state.requestsPendingCount;
+  // La file d'envoi (queuePendingCount) reprend les mêmes pointages : ne pas les ajouter deux fois.
+  const pending = state.pendingCount + state.syncingCount + state.requestsPendingCount;
   const num = (value: number) => <span className="alterra-num">{value}</span>;
 
   if (state.isSyncing) {
@@ -101,8 +101,7 @@ export default function SyncStatusBar() {
         {pending > 0 && (
           <>
             {" · "}
-            <span className="alterra-num">{pending}</span> pointage{pending > 1 ? "s" : ""} en
-            attente
+            <span className="alterra-num">{pending}</span> envoi{pending > 1 ? "s" : ""} en attente
           </>
         )}
       </span>

@@ -47,6 +47,7 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { toast } from "../hooks/use-toast";
+import { useConfirm } from "../hooks/useConfirm";
 import { TableQueryError } from "../components/ui/QueryError";
 import { EmptyState } from "../components/ui/EmptyState";
 import SitePickerMap from "../components/sites/SitePickerMap";
@@ -81,6 +82,7 @@ function codeFromCityName(name: string): string {
 
 export default function SitesPage() {
   const queryClient = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [page, setPage] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Site | null>(null);
@@ -298,7 +300,16 @@ export default function SitesPage() {
           size="sm"
           variant="outline"
           disabled={bulkStatusMutation.isPending}
-          onClick={() => bulkStatusMutation.mutate(false)}
+          onClick={() =>
+            confirm(
+              {
+                title: `Désactiver ${selection.selectedCount} site(s) ?`,
+                description: "La désactivation s'applique à toute la sélection.",
+                confirmLabel: "Désactiver",
+              },
+              () => bulkStatusMutation.mutate(false),
+            )
+          }
         >
           <PowerOff className="h-3.5 w-3.5" aria-hidden />
           Désactiver
@@ -411,7 +422,16 @@ export default function SitesPage() {
                           icon={Power}
                           label="Désactiver"
                           variant="destructive"
-                          onClick={() => deactivateMutation.mutate(site)}
+                          onClick={() =>
+                            confirm(
+                              {
+                                title: `Désactiver le site ${site.name} ?`,
+                                description: "Il ne sera plus proposé à la saisie.",
+                                confirmLabel: "Désactiver",
+                              },
+                              () => deactivateMutation.mutate(site),
+                            )
+                          }
                         />
                       )}
                     </RowActions>
@@ -542,6 +562,7 @@ export default function SitesPage() {
           </form>
         </SheetContent>
       </Sheet>
+      {dialog}
     </div>
   );
 }

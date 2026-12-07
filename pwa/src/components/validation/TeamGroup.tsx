@@ -1,3 +1,4 @@
+import { formatDay } from "../../lib/format-day";
 import { Link } from "react-router-dom";
 import { cn } from "../../lib/cn";
 import type { ActivitySummary, Pointage, WorkerSummary } from "../../lib/pointages";
@@ -90,7 +91,7 @@ export default function TeamGroup({
                       {worker.firstName} {worker.lastName}
                     </p>
                     <p className="text-xs text-zinc-600">
-                      {worker.matricule} · {activity.label} · {pointage.date}
+                      {worker.matricule} · {activity.label} · {formatDay(pointage.date)}
                     </p>
                     <p className="mt-0.5 text-xs text-zinc-500">
                       Saisi par{" "}

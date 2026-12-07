@@ -1,5 +1,5 @@
 import { Save, X } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { isAxiosError } from "axios";
 import { api } from "../../lib/api";
@@ -13,13 +13,24 @@ import { toast } from "../../hooks/use-toast";
 interface CorrectionFormProps {
   pointage: Pointage;
   subActivities: ActivitySubActivity[];
+  /** Site du travailleur : seules ses parcelles sont proposées. */
+  siteId?: string | null;
   onSuccess: () => void;
   onCancel: () => void;
+}
+
+interface ParcelleOption {
+  id: string;
+  name: string;
+  code: string | null;
+  kind: "PARCELLE" | "PEPINIERE";
+  zone: { name: string };
 }
 
 export default function CorrectionForm({
   pointage,
   subActivities,
+  siteId,
   onSuccess,
   onCancel,
 }: CorrectionFormProps) {
@@ -27,6 +38,17 @@ export default function CorrectionForm({
   const [subActivityId, setSubActivityId] = useState(pointage.subActivityId);
   const [date, setDate] = useState(pointage.date.slice(0, 10));
   const [correctionReason, setCorrectionReason] = useState("");
+  const [parcelleId, setParcelleId] = useState(pointage.parcelle?.id ?? "");
+  const { data: parcelles = [] } = useQuery({
+    queryKey: ["parcels", siteId],
+    queryFn: () =>
+      api
+        .get<{ data: ParcelleOption[] }>("/parcels", { params: { siteId } })
+        .then((r) => r.data.data),
+    enabled: !!siteId,
+  });
+  // Un site qui a des parcelles en exige une à la correction d'un pointage rejeté.
+  const parcelleRequired = parcelles.length > 0 && pointage.status === "REJECTED";
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -34,6 +56,7 @@ export default function CorrectionForm({
         quantity: Number(quantity),
         subActivityId,
         date,
+        parcelleId: parcelleId || undefined,
         correctionReason: correctionReason.trim(),
       }),
     onSuccess: () => {
@@ -94,6 +117,26 @@ export default function CorrectionForm({
           ))}
         </select>
       </div>
+      {parcelles.length > 0 && (
+        <div className="space-y-2">
+          <Label htmlFor="corr-parcelle">Zone et parcelle</Label>
+          <select
+            id="corr-parcelle"
+            className="flex h-8 w-full rounded-md border border-zinc-300 bg-white px-2.5 text-sm"
+            value={parcelleId}
+            onChange={(e) => setParcelleId(e.target.value)}
+            required={parcelleRequired}
+          >
+            <option value="">Choisir…</option>
+            {parcelles.map((parcelle) => (
+              <option key={parcelle.id} value={parcelle.id}>
+                {parcelle.zone.name} · {parcelle.kind === "PEPINIERE" ? "Pépinière" : "Parcelle"}{" "}
+                {parcelle.code ?? parcelle.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="space-y-2">
         <Label htmlFor="corr-reason">Motif (min. 10 caractères)</Label>
         <textarea

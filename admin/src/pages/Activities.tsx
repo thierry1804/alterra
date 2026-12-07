@@ -47,6 +47,7 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { toast } from "../hooks/use-toast";
+import { useConfirm } from "../hooks/useConfirm";
 import { fetchAllCursorPages } from "../components/ui/data-table/fetchAllPages";
 import { sortRows, useSortState } from "../components/ui/data-table/useClientSort";
 import { SortableHead } from "../components/ui/data-table/SortableHead";
@@ -81,6 +82,7 @@ const emptySubActivityForm: SubActivityForm = {
 
 export default function ActivitiesPage() {
   const queryClient = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ActivityCategory | null>(null);
   const [categoryForm, setCategoryForm] = useState<CategoryForm>(emptyCategoryForm);
@@ -441,7 +443,16 @@ export default function ActivitiesPage() {
                               icon={Power}
                               label="Désactiver la catégorie"
                               variant="destructive"
-                              onClick={() => deactivateCategoryMutation.mutate(category)}
+                              onClick={() =>
+                                confirm(
+                                  {
+                                    title: `Désactiver la catégorie ${category.label} ?`,
+                                    description: "Il ne sera plus proposé à la saisie.",
+                                    confirmLabel: "Désactiver",
+                                  },
+                                  () => deactivateCategoryMutation.mutate(category),
+                                )
+                              }
                             />
                           )}
                         </RowActions>
@@ -562,7 +573,16 @@ export default function ActivitiesPage() {
                                         icon={Power}
                                         label="Désactiver"
                                         variant="destructive"
-                                        onClick={() => deactivateSubMutation.mutate(sub)}
+                                        onClick={() =>
+                                          confirm(
+                                            {
+                                              title: `Désactiver l'activité ${sub.label} ?`,
+                                              description: "Il ne sera plus proposé à la saisie.",
+                                              confirmLabel: "Désactiver",
+                                            },
+                                            () => deactivateSubMutation.mutate(sub),
+                                          )
+                                        }
                                       />
                                     </RowActions>
                                   </TableCell>
@@ -771,6 +791,7 @@ export default function ActivitiesPage() {
           </form>
         </SheetContent>
       </Sheet>
+      {dialog}
     </div>
   );
 }

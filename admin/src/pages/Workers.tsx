@@ -59,6 +59,7 @@ import {
   TableRow,
 } from "../components/ui/table";
 import { toast } from "../hooks/use-toast";
+import { useConfirm } from "../hooks/useConfirm";
 import { TableQueryError } from "../components/ui/QueryError";
 
 interface WorkerForm {
@@ -91,6 +92,7 @@ function pad2(n: number): string {
 
 export default function WorkersPage() {
   const queryClient = useQueryClient();
+  const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useState("");
   const [siteFilter, setSiteFilter] = useSiteScope();
   const [detail, setDetail] = useState<Worker | null>(null);
@@ -517,6 +519,8 @@ export default function WorkersPage() {
         </select>
       </div>
 
+      {dialog}
+
       <BulkActionBar count={selection.selectedCount} onClear={selection.clear}>
         <Button
           type="button"
@@ -533,7 +537,16 @@ export default function WorkersPage() {
           size="sm"
           variant="outline"
           disabled={bulkStatusMutation.isPending}
-          onClick={() => bulkStatusMutation.mutate("INACTIVE")}
+          onClick={() =>
+            confirm(
+              {
+                title: `Désactiver ${selection.selectedCount} travailleur(s) ?`,
+                description: "La désactivation s'applique à toute la sélection.",
+                confirmLabel: "Désactiver",
+              },
+              () => bulkStatusMutation.mutate("INACTIVE"),
+            )
+          }
         >
           <PowerOff className="h-3.5 w-3.5" aria-hidden />
           Désactiver
