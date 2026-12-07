@@ -302,7 +302,8 @@ describe("Payments API", () => {
       expect.objectContaining({
         where: expect.objectContaining({
           status: "VALIDATED",
-          technicalValidatedAt: { not: null },
+          processCompletedAt: { not: null },
+          currentStepId: null,
         }),
       }),
     );

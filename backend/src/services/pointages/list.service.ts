@@ -1,6 +1,7 @@
 import { PointageStatus, Prisma, type Worker } from "@prisma/client";
 import { prisma } from "../../lib/prisma.js";
 import { getIsoWeekString } from "../../lib/week-iso.js";
+import { awaitingStep } from "../process/step-access.js";
 
 export const POINTAGE_SORT_FIELDS = [
   "date",
@@ -24,6 +25,8 @@ export interface ListPointagesFilters {
   dateTo?: Date;
   orderBy?: PointageSortField;
   dir?: "asc" | "desc";
+  /** Pointages qui attendent cette étape du processus. */
+  stepKey?: string;
 }
 
 export interface PointageBioCheckSummary {
@@ -61,6 +64,7 @@ export interface PointageListItem {
   parcelle: ParcelleSummary | null;
   /** Qui a saisi — non accessible via GET /users (permission utilisateur:lecture), donc résolu ici. */
   enteredBy: EnteredBySummary | null;
+  currentStep: { id: string; key: string; label: string; mode: string } | null;
 }
 
 export interface ParcelleSummary {
@@ -77,7 +81,7 @@ export interface EnteredBySummary {
 }
 
 function buildWhere(filters: ListPointagesFilters): Prisma.PointageWhereInput {
-  const where: Prisma.PointageWhereInput = {};
+  const where: Prisma.PointageWhereInput = filters.stepKey ? awaitingStep(filters.stepKey) : {};
   if (filters.status) where.status = filters.status;
   if (filters.workerId) where.workerId = filters.workerId;
   if (filters.subActivityId) where.subActivityId = filters.subActivityId;
@@ -141,6 +145,7 @@ export async function listPointages(filters: ListPointagesFilters) {
     take: take + 1,
     include: {
       worker: true,
+      currentStep: { select: { id: true, key: true, label: true, mode: true } },
       parcelle: {
         select: {
           id: true,

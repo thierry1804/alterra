@@ -175,16 +175,18 @@ model User {
 /// Rôle d'accès : un ensemble de groupes de permissions et une portée de données. Les rôles
 /// `isSystem` (Administrateur, Chef de service, Chef d'équipe) ne peuvent pas être supprimés.
 model AccessRole {
-  id          String            @id @default(uuid()) @db.Uuid
-  name        String            @unique
-  description String?
-  isSystem    Boolean           @default(false)
-  scope       AccessScope
-  mfaRequired Boolean           @default(false)
-  groups      AccessRoleGroup[]
-  users       User[]
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id           String            @id @default(uuid()) @db.Uuid
+  name         String            @unique
+  description  String?
+  isSystem     Boolean           @default(false)
+  scope        AccessScope
+  mfaRequired  Boolean           @default(false)
+  groups       AccessRoleGroup[]
+  users        User[]
+  /// Étapes ajoutées du processus de validation confiées à ce rôle.
+  processSteps ProcessStepRole[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
 }
 
 /// Paquet de permissions réutilisable par plusieurs rôles. Les clés viennent du catalogue du code
@@ -455,6 +457,7 @@ model Pointage {
   @@index([status, technicalValidatedAt, date])
   @@index([bordereauId])
   @@index([currentStepId])
+  @@index([status, processCompletedAt, date])
 }
 
 /// V2
@@ -900,7 +903,9 @@ model ProcessStep {
   process            ValidationProcess      @relation(fields: [processId], references: [id], onDelete: Cascade)
   key                String
   label              String
-  requiredPermission String
+  /// Droit exigé par les étapes historiques (SITE, TECHNICAL). Vide pour une étape ajoutée,
+  /// confiée aux rôles de `roles`.
+  requiredPermission String?
   mode               ProcessStepMode        @default(UNIT)
   requiresBio        Boolean                @default(false)
   onPwa              Boolean                @default(false)
@@ -908,6 +913,7 @@ model ProcessStep {
   decisions          PointageStepDecision[]
   outgoing           ProcessTransition[]    @relation("TransitionFrom")
   incoming           ProcessTransition[]    @relation("TransitionTo")
+  roles              ProcessStepRole[]
 
   @@unique([processId, key])
 }
@@ -924,8 +930,20 @@ model ProcessTransition {
   /// Conditions (vides = toujours), utilisées à partir des embranchements.
   siteId     String?           @db.Uuid
   categoryId String?           @db.Uuid
+  /// Ordre d'évaluation des liens qui partent d'une même étape.
+  position   Int               @default(0)
 
   @@index([processId])
+}
+
+model ProcessStepRole {
+  stepId String      @db.Uuid
+  step   ProcessStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  roleId String      @db.Uuid
+  role   AccessRole  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([stepId, roleId])
+  @@index([roleId])
 }
 
 model PointageStepDecision {

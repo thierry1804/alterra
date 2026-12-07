@@ -40,6 +40,8 @@ export interface Pointage {
   updatedAt: string;
   bioCheck: PointageBioCheck | null;
   worker?: Worker;
+  /** Étape du processus attendue ; `null` quand il est terminé ou le pointage rejeté. */
+  currentStep?: { id: string; key: string; label: string; mode: "UNIT" | "LOT" } | null;
 }
 
 export const POINTAGE_STATUS_LABELS: Record<PointageStatus, string> = {

@@ -26,12 +26,23 @@ export default function Topbar({ onOpenPalette }: TopbarProps) {
   const decidesRequests = can("demande:decider");
   // Sans file de demandes, la cloche mène à l'écran de validation propre au rôle.
   const validatesTechnically = can("pointage:valider_technique");
-  const bellPath = validatesTechnically ? "/validation-technique" : "/pointages";
+  const stepsOnly =
+    counts.hasSteps &&
+    !validatesTechnically &&
+    !can("pointage:valider_site") &&
+    !can("pointage:correction");
+  const bellPath = stepsOnly
+    ? "/validations"
+    : validatesTechnically
+      ? "/validation-technique"
+      : "/pointages";
   const todo = decidesRequests
     ? counts.requests + counts.pointages
     : validatesTechnically
       ? counts.technical
-      : counts.pointages;
+      : stepsOnly
+        ? counts.steps
+        : counts.pointages;
   const initials = user ? `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() : "-";
 
   useEffect(() => {

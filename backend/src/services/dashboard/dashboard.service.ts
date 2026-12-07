@@ -1,5 +1,7 @@
 import { Sexe } from "@prisma/client";
 import type { AppPrisma } from "../../lib/prisma.js";
+import { STEP_KEYS } from "../process/engine.js";
+import { awaitingStep } from "../process/step-access.js";
 
 function startOfUtcDay(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -139,7 +141,7 @@ export async function getDashboardSummary(
 
   const bordereauSite = siteId ? { siteId } : {};
   const pendingTechnicalPointages = await db.pointage.count({
-    where: { status: "VALIDATED", technicalValidatedAt: null, ...pointageScope },
+    where: { ...awaitingStep(STEP_KEYS.technical), ...pointageScope },
   });
   const financeToValidate = viewer.canValidateFinance
     ? await db.bordereau.count({ where: { status: "GENERATED", ...bordereauSite } })

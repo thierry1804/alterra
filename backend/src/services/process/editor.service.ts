@@ -1,0 +1,416 @@
+import { randomUUID } from "node:crypto";
+import { Prisma, type ProcessStepMode } from "@prisma/client";
+import { basePrisma } from "../../lib/prisma.js";
+import { ApiError } from "../../middleware/error-handler.js";
+import { writeAuditLog } from "../audit/audit.service.js";
+import { loadWaitingGroups, separationAnomalies, stepRoles, stuckAnomalies } from "./anomalies.js";
+import { STEP_KEYS } from "./engine.js";
+import {
+  checkGraph,
+  isOnEveryPath,
+  orderSteps,
+  stepsReachableFromSite,
+  type GraphTransition,
+} from "./graph.js";
+import { BUILTIN_STEPS, isBuiltinStep } from "./step-access.js";
+
+/** Édition et publication du processus (réservées à `role:gerer`). */
+
+type Db = Prisma.TransactionClient;
+
+export interface DraftStepInput {
+  key: string;
+  label: string;
+  mode: ProcessStepMode;
+  roleIds: string[];
+}
+
+export interface DraftInput {
+  steps: DraftStepInput[];
+  transitions: GraphTransition[];
+}
+
+export interface EditorActor {
+  userId: string;
+  ip?: string;
+  userAgent?: string;
+}
+
+const DEFINITION_INCLUDE = {
+  steps: { include: { roles: true } },
+  transitions: { orderBy: { position: "asc" } },
+} satisfies Prisma.ValidationProcessInclude;
+
+type ProcessRow = Prisma.ValidationProcessGetPayload<{ include: typeof DEFINITION_INCLUDE }>;
+
+/** Étapes rendues dans l'ordre des chemins, les liens désignant les étapes par clé. */
+function serialize(process: ProcessRow) {
+  const keyOf = new Map(process.steps.map((step) => [step.id, step.key]));
+  const transitions = process.transitions.map((entry) => ({
+    from: entry.fromStepId ? (keyOf.get(entry.fromStepId) ?? null) : null,
+    to: entry.toStepId ? (keyOf.get(entry.toStepId) ?? null) : null,
+    siteId: entry.siteId,
+    categoryId: entry.categoryId,
+  }));
+  const order = orderSteps(transitions);
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+
+  return {
+    id: process.id,
+    version: process.version,
+    status: process.status,
+    publishedAt: process.publishedAt,
+    steps: [...process.steps]
+      .sort((a, b) => rank(a.key) - rank(b.key))
+      .map((step) => ({
+        key: step.key,
+        label: step.label,
+        mode: step.mode,
+        requiredPermission: step.requiredPermission,
+        roleIds: step.roles.map((role) => role.roleId),
+      })),
+    transitions,
+  };
+}
+
+export type ProcessView = ReturnType<typeof serialize>;
+
+function findByStatus(db: Db, status: "PUBLISHED" | "DRAFT") {
+  return db.validationProcess.findFirst({ where: { status }, include: DEFINITION_INCLUDE });
+}
+
+async function rolesWithPermissions(db: Db) {
+  const roles = await db.accessRole.findMany({
+    include: {
+      groups: { include: { group: { include: { permissions: true } } } },
+    },
+    orderBy: { name: "asc" },
+  });
+  // Un compte n'agit que si sa portée désigne quelque chose.
+  const users = await db.user.findMany({
+    where: {
+      active: true,
+      deletedAt: null,
+      OR: [
+        { accessRole: { scope: "TOUS" } },
+        { accessRole: { scope: "SITE" }, siteId: { not: null } },
+        { accessRole: { scope: "EQUIPE" }, teamId: { not: null } },
+      ],
+    },
+    select: {
+      accessRoleId: true,
+      siteId: true,
+      teamId: true,
+      team: { select: { siteId: true } },
+    },
+  });
+  return roles.map((role) => {
+    const accounts = users.filter((user) => user.accessRoleId === role.id);
+    return {
+      id: role.id,
+      name: role.name,
+      scope: role.scope,
+      accounts,
+      permissions: new Set(
+        role.groups.flatMap((link) => link.group.permissions.map((entry) => entry.permissionKey)),
+      ),
+      activeUsers: accounts.length,
+      allSites: role.scope === "TOUS" && accounts.length > 0,
+      /** Sites des comptes de portée limitée (un chef d'équipe compte pour le site de son équipe). */
+      siteIds: new Set(
+        accounts.map((user) => (role.scope === "SITE" ? user.siteId : user.team?.siteId)),
+      ),
+    };
+  });
+}
+
+/** Référentiels utilisés par les conditions. */
+async function conditionChoices(db: Db) {
+  const sites = await db.site.findMany({
+    select: {
+      id: true,
+      name: true,
+      active: true,
+      // Un seul travailleur suffit à savoir que le site produit des pointages.
+      workers: { where: { status: "ACTIVE", deletedAt: null }, select: { id: true }, take: 1 },
+    },
+    orderBy: { name: "asc" },
+  });
+  const categories = await db.activityCategory.findMany({
+    select: { id: true, label: true, active: true },
+    orderBy: { label: "asc" },
+  });
+  return {
+    sites: sites.map(({ workers, ...site }) => ({
+      ...site,
+      working: site.active && workers.length > 0,
+    })),
+    categories,
+  };
+}
+
+type SiteFacts = Awaited<ReturnType<typeof conditionChoices>>["sites"];
+
+type RoleFacts = Awaited<ReturnType<typeof rolesWithPermissions>>;
+
+/** Toutes les raisons qui empêchent de publier ce processus (vide : publiable). */
+function publicationProblems(process: ProcessView, roles: RoleFacts, sites: SiteFacts): string[] {
+  return [
+    ...checkGraph(process.steps, process.transitions),
+    ...actorProblems(process, roles, sites),
+  ];
+}
+
+/** Étapes que personne ne peut faire, ou confiées à un rôle qui ne voit pas les pointages. */
+function actorProblems(process: ProcessView, roles: RoleFacts, sites: SiteFacts): string[] {
+  const problems: string[] = [];
+
+  // Avec une condition de site, une étape de branche doit avoir quelqu'un pour chaque site qui peut
+  // y arriver : les comptes d'un autre site ne voient pas ses pointages.
+  const named = new Set(process.transitions.flatMap((entry) => entry.siteId ?? []));
+  const routed =
+    named.size === 0
+      ? []
+      : sites
+          .filter((site) => site.working || named.has(site.id))
+          .map((site) => ({
+            ...site,
+            reach: stepsReachableFromSite(process.transitions, site.id),
+          }));
+
+  for (const step of process.steps) {
+    const name = `« ${step.label} »`;
+    const permission = step.requiredPermission;
+    const actors = stepRoles(step, roles);
+
+    if (!permission) {
+      for (const role of actors) {
+        if (!role.permissions.has("pointage:lecture")) {
+          problems.push(
+            `Le rôle « ${role.name} » (étape ${name}) n'a pas le droit de voir les pointages.`,
+          );
+        }
+      }
+    }
+    const capable = actors.filter(
+      (role) => role.activeUsers > 0 && (permission || role.permissions.has("pointage:lecture")),
+    );
+    if (capable.length === 0) {
+      problems.push(`Aucun compte actif ne peut faire l'étape ${name}.`);
+      continue;
+    }
+    if (capable.some((role) => role.allSites) || isOnEveryPath(process.transitions, step.key)) {
+      continue;
+    }
+    const uncovered = routed.filter(
+      (site) => site.reach.has(step.key) && !capable.some((role) => role.siteIds.has(site.id)),
+    );
+    if (uncovered.length > 0) {
+      problems.push(
+        `Aucun compte actif ne peut faire l'étape ${name} pour : ${uncovered.map((site) => site.name).join(", ")}.`,
+      );
+    }
+  }
+  return problems;
+}
+
+export async function getProcessOverview() {
+  return basePrisma.$transaction(async (tx) => {
+    const [published, draft, roles] = [
+      await findByStatus(tx, "PUBLISHED"),
+      await findByStatus(tx, "DRAFT"),
+      await rolesWithPermissions(tx),
+    ];
+    const draftView = draft ? serialize(draft) : null;
+    const publishedView = published ? serialize(published) : null;
+    const { sites, categories } = await conditionChoices(tx);
+    // Ce qui ne va pas avec les droits et les comptes d'aujourd'hui : pointages bloqués d'abord.
+    const anomalies = [
+      ...stuckAnomalies(await loadWaitingGroups(tx), roles),
+      ...(publishedView
+        ? [
+            ...actorProblems(publishedView, roles, sites),
+            ...separationAnomalies(publishedView.steps, publishedView.transitions, roles),
+          ]
+        : []),
+    ];
+    return {
+      published: publishedView,
+      anomalies,
+      draft: draftView,
+      problems: draftView ? publicationProblems(draftView, roles, sites) : [],
+      sites: sites.map(({ id, name, active }) => ({ id, name, active })),
+      categories,
+      roles: roles.map((role) => ({
+        id: role.id,
+        name: role.name,
+        activeUsers: role.activeUsers,
+        canRead: role.permissions.has("pointage:lecture"),
+        permissions: Object.values(BUILTIN_STEPS)
+          .map((step) => step.permission)
+          .filter((key) => role.permissions.has(key)),
+      })),
+    };
+  });
+}
+
+/** Écrit les étapes et liens du brouillon. Les étapes historiques gardent la définition du code. */
+async function writeDefinition(db: Db, processId: string, input: DraftInput) {
+  const keys = input.steps.map((step) => step.key);
+  if (new Set(keys).size !== keys.length) {
+    throw new ApiError(422, "DUPLICATE_STEP", "Deux étapes portent la même clé");
+  }
+  if (!keys.includes(STEP_KEYS.site)) {
+    throw new ApiError(422, "SITE_STEP_LOCKED", "La validation site ne peut pas être retirée");
+  }
+  const known = (key: string | null) => key === null || keys.includes(key);
+  if (input.transitions.some((entry) => !known(entry.from) || !known(entry.to))) {
+    throw new ApiError(422, "UNKNOWN_STEP", "Un lien désigne une étape absente");
+  }
+
+  const roleIds = [
+    ...new Set(input.steps.flatMap((step) => (isBuiltinStep(step.key) ? [] : step.roleIds))),
+  ];
+  if (roleIds.length > 0) {
+    const found = await db.accessRole.count({ where: { id: { in: roleIds } } });
+    if (found !== roleIds.length) throw new ApiError(422, "ROLE_NOT_FOUND", "Rôle introuvable");
+  }
+
+  const siteIds = [...new Set(input.transitions.flatMap((entry) => entry.siteId ?? []))];
+  const categoryIds = [...new Set(input.transitions.flatMap((entry) => entry.categoryId ?? []))];
+  if (
+    (siteIds.length > 0 &&
+      (await db.site.count({ where: { id: { in: siteIds } } })) !== siteIds.length) ||
+    (categoryIds.length > 0 &&
+      (await db.activityCategory.count({ where: { id: { in: categoryIds } } })) !==
+        categoryIds.length)
+  ) {
+    throw new ApiError(
+      422,
+      "CONDITION_NOT_FOUND",
+      "Site ou activité introuvable dans une condition",
+    );
+  }
+
+  await db.processTransition.deleteMany({ where: { processId } });
+  await db.processStep.deleteMany({ where: { processId } });
+
+  const ids = new Map<string, string>();
+  for (const step of input.steps) {
+    const id = randomUUID();
+    ids.set(step.key, id);
+    const builtin = isBuiltinStep(step.key) ? BUILTIN_STEPS[step.key] : null;
+    const isSite = step.key === STEP_KEYS.site;
+    await db.processStep.create({
+      data: {
+        id,
+        processId,
+        key: step.key,
+        label: builtin?.label ?? step.label.trim(),
+        requiredPermission: builtin?.permission ?? null,
+        mode: isSite ? "UNIT" : step.mode,
+        requiresBio: isSite,
+        onPwa: isSite,
+        roles: builtin
+          ? undefined
+          : { create: [...new Set(step.roleIds)].map((roleId) => ({ roleId })) },
+      },
+    });
+  }
+  await db.processTransition.createMany({
+    data: input.transitions.map((entry, position) => ({
+      processId,
+      fromStepId: entry.from ? ids.get(entry.from)! : null,
+      toStepId: entry.to ? ids.get(entry.to)! : null,
+      siteId: entry.siteId ?? null,
+      categoryId: entry.categoryId ?? null,
+      position,
+    })),
+  });
+}
+
+function conflict(): ApiError {
+  return new ApiError(
+    409,
+    "DRAFT_CHANGED",
+    "Le brouillon a changé entre-temps : rechargez la page",
+  );
+}
+
+function noDraft(): ApiError {
+  return new ApiError(404, "NO_DRAFT", "Aucun brouillon en cours");
+}
+
+/** Brouillon copié de la version publiée ; renvoie celui en cours s'il existe. */
+export async function createDraft(): Promise<void> {
+  try {
+    await basePrisma.$transaction(async (tx) => {
+      if (await findByStatus(tx, "DRAFT")) return;
+      const published = await findByStatus(tx, "PUBLISHED");
+      if (!published) throw new ApiError(409, "NO_PROCESS", "Aucun processus publié à copier");
+      const { _max } = await tx.validationProcess.aggregate({ _max: { version: true } });
+      const draft = await tx.validationProcess.create({
+        data: { version: (_max.version ?? 0) + 1, status: "DRAFT" },
+      });
+      await writeDefinition(tx, draft.id, serialize(published));
+    });
+  } catch (err) {
+    // Création simultanée par un autre administrateur : son brouillon fait l'affaire.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return;
+    throw err;
+  }
+}
+
+export async function saveDraft(input: DraftInput): Promise<void> {
+  await basePrisma.$transaction(async (tx) => {
+    const draft = await findByStatus(tx, "DRAFT");
+    if (!draft) throw noDraft();
+    await writeDefinition(tx, draft.id, input);
+  });
+}
+
+export async function discardDraft(): Promise<void> {
+  const { count } = await basePrisma.validationProcess.deleteMany({ where: { status: "DRAFT" } });
+  if (count === 0) throw noDraft();
+}
+
+/**
+ * Publie le brouillon : il vaut pour les pointages saisis à partir de maintenant, les autres gardent
+ * leur version. `draftId` désigne le brouillon que l'administrateur a sous les yeux.
+ */
+export async function publishDraft(draftId: string, actor: EditorActor): Promise<void> {
+  const { before, after } = await basePrisma.$transaction(async (tx) => {
+    const draft = await findByStatus(tx, "DRAFT");
+    if (!draft || draft.id !== draftId) throw conflict();
+    const view = serialize(draft);
+    const { sites } = await conditionChoices(tx);
+    const problems = publicationProblems(view, await rolesWithPermissions(tx), sites);
+    if (problems.length > 0) {
+      throw new ApiError(422, "PROCESS_INVALID", problems.join(" "), { problems });
+    }
+    const published = await findByStatus(tx, "PUBLISHED");
+    if (published) {
+      await tx.validationProcess.update({
+        where: { id: published.id },
+        data: { status: "ARCHIVED" },
+      });
+    }
+    const { count } = await tx.validationProcess.updateMany({
+      where: { id: draft.id, status: "DRAFT" },
+      data: { status: "PUBLISHED", publishedAt: new Date(), publishedById: actor.userId },
+    });
+    if (count === 0) throw conflict();
+    return { before: published ? serialize(published) : undefined, after: view };
+  });
+
+  await writeAuditLog({
+    userId: actor.userId,
+    action: "PUBLISH",
+    entityType: "ValidationProcess",
+    entityId: draftId,
+    before,
+    after: { ...after, status: "PUBLISHED" },
+    ip: actor.ip,
+    userAgent: actor.userAgent,
+  });
+}

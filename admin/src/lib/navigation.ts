@@ -13,6 +13,7 @@ import {
   Inbox,
   Layers,
   LayoutDashboard,
+  ListChecks,
   Map,
   MapPinned,
   Ruler,
@@ -21,6 +22,7 @@ import {
   ShieldCheck,
   Users,
   UsersRound,
+  Workflow,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -31,7 +33,9 @@ export interface NavItem {
   access: Access;
   section?: string;
   /** Compteur affiché dans le menu (ce qui attend un geste). */
-  badge?: "requests" | "pointages" | "payments" | "technical" | "bordereaux" | "export";
+  badge?: "requests" | "pointages" | "payments" | "technical" | "bordereaux" | "export" | "steps";
+  /** Visible seulement si le processus confie une étape au rôle. */
+  assignedStepsOnly?: boolean;
 }
 
 export const NAV_SECTIONS = ["Pilotage", "Opérations", "Référentiels", "Administration"] as const;
@@ -69,6 +73,15 @@ export const NAV_ITEMS: NavItem[] = [
     access: { all: ["pointage:valider_technique"] },
     section: "Opérations",
     badge: "technical",
+  },
+  {
+    label: "Autres validations",
+    path: "/validations",
+    icon: ListChecks,
+    access: { all: ["pointage:lecture"] },
+    section: "Opérations",
+    badge: "steps",
+    assignedStepsOnly: true,
   },
   {
     label: "Badges NFC",
@@ -179,6 +192,13 @@ export const NAV_ITEMS: NavItem[] = [
     section: "Administration",
   },
   {
+    label: "Processus de validation",
+    path: "/processus",
+    icon: Workflow,
+    access: { all: ["role:gerer"] },
+    section: "Administration",
+  },
+  {
     label: "Paramètres",
     path: "/settings",
     icon: Settings,
@@ -195,8 +215,15 @@ export function navTrail(pathname: string): { section: string; label: string } |
   return item ? { section: item.section ?? "Navigation", label: item.label } : null;
 }
 
-export function navItemsForUser(user: AuthUser | null | undefined): NavItem[] {
-  return NAV_ITEMS.filter((item) => canAccess(user, item.access));
+export function navItemsForUser(user: AuthUser | null | undefined, hasSteps = false): NavItem[] {
+  return NAV_ITEMS.filter(
+    (item) => canAccess(user, item.access) && (hasSteps || !item.assignedStepsOnly),
+  );
+}
+
+/** Page d'accueil du rôle. Un rôle qui n'a que des étapes ajoutées arrive sur ses validations. */
+export function homePath(user: AuthUser | null | undefined): string | undefined {
+  return navItemsForUser(user)[0]?.path ?? navItemsForUser(user, true)[0]?.path;
 }
 
 export function accessForPath(path: string): Access | undefined {
@@ -205,10 +232,11 @@ export function accessForPath(path: string): Access | undefined {
 
 export function navItemsBySection(
   user: AuthUser | null | undefined,
+  hasSteps = false,
 ): globalThis.Map<string, NavItem[]> {
   const grouped = new globalThis.Map<string, NavItem[]>();
 
-  navItemsForUser(user).forEach((item) => {
+  navItemsForUser(user, hasSteps).forEach((item) => {
     const section = item.section ?? "Navigation";
     const current = grouped.get(section) ?? [];
     current.push(item);

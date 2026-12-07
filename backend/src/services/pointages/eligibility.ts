@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 
+// Payable : première étape faite et toutes les étapes du processus suivi terminées.
 export const BORDEREAU_ELIGIBLE: Prisma.PointageWhereInput = {
   status: "VALIDATED",
-  technicalValidatedAt: { not: null },
+  processCompletedAt: { not: null },
+  currentStepId: null,
 };

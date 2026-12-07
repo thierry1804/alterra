@@ -114,6 +114,16 @@ describe("route access", () => {
       "GET /api/v1/bordereaux/:id/invoice/revisions/:revisionId",
       "POST /api/v1/auth/mfa/enroll/setup",
       "POST /api/v1/auth/mfa/enroll/verify",
+      "GET /api/v1/process",
+      "POST /api/v1/process/draft",
+      "PUT /api/v1/process/draft",
+      "DELETE /api/v1/process/draft",
+      "POST /api/v1/process/draft/publish",
+      "GET /api/v1/validation-steps",
+      "GET /api/v1/validation-steps/:key/lots",
+      "POST /api/v1/validation-steps/:key/validate-lot",
+      "POST /api/v1/pointages/:id/step-approve",
+      "POST /api/v1/pointages/:id/step-reject",
     ]);
     const added = routes.map(routeKey).filter((key) => !before.has(key));
     expect(added.filter((key) => !allowed.has(key) && !key.includes("/api/v1/access/"))).toEqual(

@@ -121,7 +121,7 @@ describe("getDashboardSummary", () => {
     const summary = await getDashboardSummary(prisma as never);
 
     expect(prisma.pointage.count).toHaveBeenCalledWith({
-      where: { status: "VALIDATED", technicalValidatedAt: null },
+      where: { status: "VALIDATED", currentStep: { key: "TECHNICAL" } },
     });
     expect(summary.kpis.pendingTechnicalPointages).toBe(5);
   });

@@ -15,6 +15,7 @@ import { Select } from "../components/ui/select";
 import { Combobox } from "../components/ui/combobox";
 import LotDetailDrawer from "../components/pointages/LotDetailDrawer";
 import ConfirmDialog from "../components/ui/ConfirmDialog";
+import { TECHNICAL_KEY } from "../lib/process";
 import FilterChips from "../components/ui/FilterChips";
 import { EmptyState } from "../components/ui/EmptyState";
 import { TableQueryError } from "../components/ui/QueryError";
@@ -144,7 +145,7 @@ export default function TechnicalValidationPage() {
     <div className="space-y-4">
       <PageHeader
         title="Validation technique"
-        description="Synthèse par semaine, site et activité. Seuls les pointages validés ici entrent dans les bordereaux."
+        description="Synthèse par semaine, site et activité. Un pointage entre dans les bordereaux une fois toutes les étapes du processus faites."
       />
 
       <div className="flex flex-wrap items-end gap-3">
@@ -326,9 +327,9 @@ export default function TechnicalValidationPage() {
                         Détail
                       </Button>
                       <div className="flex w-40 justify-start">
-                        {canValidate && row.toValidate > 0 ? (
+                        {canValidate && row.toValidateByLot > 0 ? (
                           <Button size="sm" onClick={() => setPending(row)}>
-                            Valider ({formatNumber(row.toValidate)})
+                            Valider ({formatNumber(row.toValidateByLot)})
                           </Button>
                         ) : row.toValidate === 0 && row.validatedTechnical > 0 ? (
                           <Badge variant="success" dot>
@@ -353,10 +354,13 @@ export default function TechnicalValidationPage() {
 
       <LotDetailDrawer
         lot={detail}
+        stepKey={TECHNICAL_KEY}
+        canAct={canValidate}
+        byLot={detail?.toValidateByLot ?? 0}
         onClose={() => setDetail(null)}
-        onValidate={(lot) => {
+        onValidate={() => {
+          setPending(detail);
           setDetail(null);
-          setPending(lot);
         }}
       />
 
@@ -365,7 +369,7 @@ export default function TechnicalValidationPage() {
         title="Valider techniquement ces pointages ?"
         description={
           pending
-            ? `${pending.toValidate} pointage(s) — ${pending.activityLabel}, ${pending.siteName}, ${weekLabel(pending.weekIso)}. Ils pourront ensuite entrer dans les bordereaux.`
+            ? `${pending.toValidateByLot} pointage(s) — ${pending.activityLabel}, ${pending.siteName}, ${weekLabel(pending.weekIso)}.`
             : ""
         }
         confirmLabel="Valider"

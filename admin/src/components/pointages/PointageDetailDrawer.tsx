@@ -237,6 +237,9 @@ export default function PointageDetailDrawer({
             {pointage.parcelle && (
               <p className="text-sm text-zinc-600">{parcelleLabel(pointage.parcelle)}</p>
             )}
+            {pointage.status === "VALIDATED" && pointage.currentStep && (
+              <p className="text-sm text-zinc-600">Attend : {pointage.currentStep.label}</p>
+            )}
           </div>
 
           <dl className="grid grid-cols-2 gap-3 text-sm">

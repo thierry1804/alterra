@@ -31,6 +31,7 @@ vi.mock("../lib/prisma.js", () => ({
       create: vi.fn(),
       update: vi.fn(),
     },
+    validationProcess: { findFirst: vi.fn() },
     clarificationRequest: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -191,7 +192,7 @@ describe("workflows routes", () => {
       id: MOCK_CLAR_ID,
       status: ClarificationStatus.OPEN,
     } as never);
-    vi.mocked(prisma.pointage.update).mockResolvedValue({ id: MOCK_POINTAGE_ID } as never);
+    vi.mocked(prisma.pointage.updateMany).mockResolvedValue({ count: 1 });
 
     const app = createApp();
     const res = await request(app)
@@ -204,11 +205,30 @@ describe("workflows routes", () => {
       });
 
     expect(res.status).toBe(201);
-    expect(prisma.pointage.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: { status: "NEEDS_CLARIFICATION" },
-      }),
-    );
+    expect(prisma.pointage.updateMany).toHaveBeenCalledWith({
+      where: { id: MOCK_POINTAGE_ID, bordereauId: null },
+      data: { status: "NEEDS_CLARIFICATION" },
+    });
+  });
+
+  it("POST /clarification-requests refuses a pointage already in a bordereau", async () => {
+    vi.mocked(prisma.pointage.findUnique).mockResolvedValue({
+      id: MOCK_POINTAGE_ID,
+      workerId: "worker-1",
+      worker: { siteId: MOCK_SITE_ID, teamId: MOCK_TEAM_ID },
+    } as never);
+    vi.mocked(prisma.pointage.updateMany).mockResolvedValueOnce({ count: 0 });
+
+    const res = await request(createApp())
+      .post("/api/v1/clarification-requests")
+      .set("Authorization", `Bearer ${cdsToken()}`)
+      .send({
+        pointageId: MOCK_POINTAGE_ID,
+        question: "Merci de préciser la parcelle exacte pour ce pointage",
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("IN_BORDEREAU");
   });
 
   it("PATCH /clarification-requests/:id/answer moves to ANSWERED", async () => {
@@ -266,7 +286,7 @@ describe("workflows routes", () => {
     expect(prisma.pointage.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: MOCK_POINTAGE_ID, status: "NEEDS_CLARIFICATION" },
-        data: { status: "PENDING" },
+        data: { status: "PENDING", technicalValidatedAt: null, technicalValidatedById: null },
       }),
     );
   });

@@ -13,6 +13,7 @@ const LABELS = {
   CORRECTED: "Corrigé",
   SITE_VALIDATED: "Validé par le site",
   TECHNICAL_VALIDATED: "Validation technique",
+  STEP_VALIDATED: "Étape validée",
   BORDEREAU_GENERATED: "Intégré à un bordereau",
   BORDEREAU_RETURNED: "Bordereau renvoyé",
   FINANCE_VALIDATED: "Validation finance",
@@ -26,6 +27,7 @@ const DOTS: Partial<Record<keyof typeof LABELS, string>> = {
   CLARIFICATION_ASKED: "bg-amber-500",
   SITE_VALIDATED: "bg-emerald-600",
   TECHNICAL_VALIDATED: "bg-emerald-600",
+  STEP_VALIDATED: "bg-emerald-600",
   FINANCE_VALIDATED: "bg-emerald-600",
   DG_VALIDATED: "bg-emerald-600",
 };

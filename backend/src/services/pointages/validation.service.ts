@@ -3,9 +3,14 @@ import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../middleware/error-handler.js";
 import { getIsoWeekString } from "../../lib/week-iso.js";
 import {
+  ROUTING_SELECT,
   STEP_KEYS,
+  isBlocked,
+  isBranchingStep,
   loadProcess,
   recordDecisions,
+  routingContext,
+  routingGuard,
   stateAfterApproval,
   stateAfterRejection,
 } from "../process/engine.js";
@@ -71,14 +76,32 @@ export async function validatePointage(id: string, validatedById: string) {
   await prisma.$transaction(async (tx) => {
     const process = await loadProcess(tx, existing.processId);
     const now = new Date();
+    // Embranchement après la validation site : la suite dépend du site et de l'activité.
+    const context = isBranchingStep(process, STEP_KEYS.site)
+      ? routingContext(
+          await tx.pointage.findUniqueOrThrow({ where: { id }, select: ROUTING_SELECT }),
+        )
+      : undefined;
+    const next = stateAfterApproval(process, STEP_KEYS.site, now, context);
+    if (isBlocked(process, STEP_KEYS.site, next)) {
+      throw new ApiError(
+        409,
+        "PROCESS_BLOCKED",
+        "La suite de ce pointage ne peut pas être déterminée : il reste en attente",
+      );
+    }
     const { count } = await tx.pointage.updateMany({
-      where: { id, status: existing.status },
+      where: { id, status: existing.status, ...(context ? routingGuard(context) : {}) },
       data: {
         status: "VALIDATED",
         validatedById,
         validatedAt: now,
         rejectionReason: null,
-        ...stateAfterApproval(process, STEP_KEYS.site, now),
+        // Une nouvelle validation site recommence le processus : les validations suivantes d'un
+        // passage précédent (précision demandée après coup) sont à refaire.
+        technicalValidatedAt: null,
+        technicalValidatedById: null,
+        ...next,
       },
     });
     if (count === 0) throw alreadyHandled();
@@ -118,6 +141,8 @@ export async function rejectPointage(id: string, validatedById: string, rejectio
         rejectionReason: reason,
         validatedById,
         validatedAt: now,
+        technicalValidatedAt: null,
+        technicalValidatedById: null,
         ...stateAfterRejection(process),
       },
     });

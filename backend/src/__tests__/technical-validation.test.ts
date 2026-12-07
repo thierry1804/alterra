@@ -16,6 +16,7 @@ vi.mock("../lib/prisma.js", () => {
     activityCategory: { findMany: vi.fn() },
     $queryRaw: vi.fn(),
     validationProcess: { findFirst: vi.fn() },
+    processStep: { findMany: vi.fn() },
     pointageStepDecision: { createMany: vi.fn() },
     $transaction: vi.fn((run: (tx: unknown) => unknown) => run(db)),
     biometricCheck: { findMany: vi.fn() },
@@ -102,7 +103,21 @@ describe("technical validation routes", () => {
     ] as never);
   });
 
-  it("validates every site-validated pointage of a week, site and activity", async () => {
+  it("validates every pointage waiting for the technical step in a week, site and activity", async () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({
+      id: `p${index}`,
+      processId: "v1",
+      currentStepId: "tech",
+    }));
+    vi.mocked(prisma.pointage.findMany).mockResolvedValue(rows as never);
+    vi.mocked(prisma.processStep.findMany).mockResolvedValue([
+      { id: "tech", mode: "LOT", requiredPermission: "pointage:valider_technique", roles: [] },
+    ] as never);
+    vi.mocked(prisma.validationProcess.findFirst).mockResolvedValue({
+      id: "v1",
+      steps: [{ id: "tech", key: "TECHNICAL" }],
+      transitions: [{ fromStepId: "tech", toStepId: null }],
+    } as never);
     vi.mocked(prisma.pointage.updateMany).mockResolvedValue({ count: 7 });
 
     const res = await request(createApp())
@@ -112,17 +127,25 @@ describe("technical validation routes", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ validated: 7 });
+    expect(prisma.pointage.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: "VALIDATED",
+          currentStep: { key: "TECHNICAL" },
+          date: { gte: day("2026-11-16"), lte: day("2026-11-22") },
+          worker: { siteId: SITE_ID },
+          subActivityId: ACTIVITY_ID,
+        },
+      }),
+    );
     expect(prisma.pointage.updateMany).toHaveBeenCalledWith({
-      where: {
-        status: "VALIDATED",
-        technicalValidatedAt: null,
-        date: { gte: day("2026-11-16"), lte: day("2026-11-22") },
-        worker: { siteId: SITE_ID },
-        subActivityId: ACTIVITY_ID,
-      },
+      where: { id: { in: rows.map((row) => row.id) }, status: "VALIDATED", currentStepId: "tech" },
       data: {
         technicalValidatedAt: expect.any(Date),
         technicalValidatedById: "00000000-0000-4000-8000-000000000001",
+        processId: "v1",
+        currentStepId: null,
+        processCompletedAt: expect.any(Date),
       },
     });
     expect(auditClient.auditLog.create).toHaveBeenCalledWith({
@@ -336,7 +359,7 @@ describe("technical validation routes", () => {
         expect.objectContaining({
           where: {
             status: "VALIDATED",
-            technicalValidatedAt: null,
+            currentStep: { key: "TECHNICAL" },
             worker: { siteId: SITE_ID },
             subActivityId: ACTIVITY_ID,
           },

@@ -26,6 +26,7 @@ import { systemRouter } from "./system.routes.js";
 import { notificationsRouter } from "./notifications.routes.js";
 import { accessRouter } from "./access.routes.js";
 import { navRouter } from "./nav.routes.js";
+import { processRouter } from "./process.routes.js";
 
 export const apiRouter = Router();
 
@@ -56,3 +57,4 @@ apiRouter.use(notificationsRouter);
 apiRouter.use(dailyReportsRouter);
 apiRouter.use(accessRouter);
 apiRouter.use(navRouter);
+apiRouter.use(processRouter);

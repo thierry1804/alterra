@@ -5,6 +5,7 @@ import { CornerDownLeft, Download, Search, Upload } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { navItemsForUser } from "../../lib/navigation";
+import { useNavCounts } from "../../hooks/useNavCounts";
 import { hasPermission } from "../../lib/permissions";
 import { useAuth } from "../../hooks/useAuth";
 
@@ -26,12 +27,13 @@ interface CommandPaletteProps {
 export default function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { hasSteps } = useNavCounts();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
   const entries = useMemo<PaletteEntry[]>(() => {
-    const pages: PaletteEntry[] = navItemsForUser(user).map((item) => ({
+    const pages: PaletteEntry[] = navItemsForUser(user, hasSteps).map((item) => ({
       id: `page:${item.path}`,
       group: "Pages",
       label: item.label,
@@ -69,7 +71,7 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
       },
     ];
     return [...pages, ...actions.filter((action) => hasPermission(user, action.requires))];
-  }, [user]);
+  }, [user, hasSteps]);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();

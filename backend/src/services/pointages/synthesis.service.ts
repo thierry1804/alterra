@@ -4,6 +4,8 @@ import { ApiError } from "../../middleware/error-handler.js";
 import { resolvePeriod } from "../../lib/period-iso.js";
 import { isoWeekOfUtcDate } from "../../lib/week-iso.js";
 import type { AuthUser } from "../access/auth-user.js";
+import { STEP_KEYS } from "../process/engine.js";
+import { awaitingStep } from "../process/step-access.js";
 
 const MAX_WEEKS = 26;
 const DEFAULT_WEEKS = 4;
@@ -40,6 +42,8 @@ export interface SynthesisRow {
   pointages: number;
   pendingSite: number;
   toValidate: number;
+  /** Parmi `toValidate`, ceux dont l'étape se valide par lot. */
+  toValidateByLot: number;
   validatedTechnical: number;
   rejected: number;
 }
@@ -84,6 +88,7 @@ interface LotRecord {
   pointages: number;
   pending_site: number;
   to_validate: number;
+  to_validate_lot: number;
   validated_technical: number;
   rejected: number;
 }
@@ -113,8 +118,7 @@ async function pendingWeeks(filters: SynthesisFilters): Promise<PendingWeeks | n
   // La portée de l'utilisateur est ajoutée par l'extension RLS sur `pointage`.
   const { _min, _max } = await prisma.pointage.aggregate({
     where: {
-      status: "VALIDATED",
-      technicalValidatedAt: null,
+      ...awaitingStep(STEP_KEYS.technical),
       ...(filters.siteId ? { worker: { siteId: filters.siteId } } : {}),
       ...(filters.subActivityId ? { subActivityId: filters.subActivityId } : {}),
       ...(filters.categoryId ? { subActivity: { categoryId: filters.categoryId } } : {}),
@@ -244,14 +248,18 @@ export async function getPointageSynthesis(
       COUNT(*) FILTER (WHERE p.status = 'REJECTED')::int AS rejected,
       COUNT(*) FILTER (WHERE p.status IN ('PENDING', 'NEEDS_CLARIFICATION'))::int AS pending_site,
       COUNT(*) FILTER (
-        WHERE p.status = 'VALIDATED' AND p."technicalValidatedAt" IS NULL
+        WHERE p.status = 'VALIDATED' AND cs.key = ${STEP_KEYS.technical}
       )::int AS to_validate,
+      COUNT(*) FILTER (
+        WHERE p.status = 'VALIDATED' AND cs.key = ${STEP_KEYS.technical} AND cs.mode = 'LOT'
+      )::int AS to_validate_lot,
       COUNT(*) FILTER (
         WHERE p.status = 'VALIDATED' AND p."technicalValidatedAt" IS NOT NULL
       )::int AS validated_technical
     FROM "Pointage" p
     JOIN "Worker" w ON w.id = p."workerId"
     JOIN "ActivitySubActivity" a ON a.id = p."subActivityId"
+    LEFT JOIN "ProcessStep" cs ON cs.id = p."currentStepId"
     WHERE TRUE ${Prisma.join(conditions, " ")}
     GROUP BY 1, 2, 3
   `;
@@ -320,6 +328,7 @@ export async function getPointageSynthesis(
       pointages: row.pointages,
       pendingSite: row.pending_site,
       toValidate: row.to_validate,
+      toValidateByLot: row.to_validate_lot,
       validatedTechnical: row.validated_technical,
       rejected: row.rejected,
     })),

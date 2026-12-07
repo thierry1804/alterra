@@ -3,7 +3,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProcessCanvasProps } from "../components/process/ProcessCanvas";
 import type { AccessRole, PermissionGroup, PermissionResource } from "../lib/access";
+import type { ProcessOverview } from "../lib/process";
 
 const resources: PermissionResource[] = [
   { resource: "badge", label: "Badges", actions: [{ action: "ecriture", label: "Gérer" }] },
@@ -37,12 +39,29 @@ const api = vi.hoisted(() => ({
   groups: vi.fn(),
   roles: vi.fn(),
   bulkUpdateRoles: vi.fn(),
+  overview: vi.fn(),
 }));
 
 vi.mock("../lib/access", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/access")>();
   return { ...actual, accessApi: { ...actual.accessApi, ...api } };
 });
+vi.mock("../lib/process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/process")>();
+  return { ...actual, processApi: { ...actual.processApi, overview: api.overview } };
+});
+// React Flow mesure le DOM : jsdom ne sait pas le faire, le schéma est vérifié dans un navigateur.
+vi.mock("../components/process/ProcessCanvas", () => ({
+  default: ({ steps, actors }: ProcessCanvasProps) => (
+    <ul aria-label="Schéma">
+      {steps.map((step) => (
+        <li key={step.key}>
+          {step.label} : {actors(step)}
+        </li>
+      ))}
+    </ul>
+  ),
+}));
 vi.mock("../hooks/useAuth", () => ({ useAuth: () => ({ user: { permissions: ["role:gerer"] } }) }));
 
 import { Toaster } from "../components/ui/toaster";
@@ -62,8 +81,51 @@ function renderPage() {
   return userEvent.setup();
 }
 
+const processFixture = (overrides: Partial<ProcessOverview> = {}): ProcessOverview => ({
+  published: {
+    id: "v2",
+    version: 2,
+    status: "PUBLISHED",
+    publishedAt: null,
+    steps: [
+      {
+        key: "SITE",
+        label: "Validation site",
+        mode: "UNIT",
+        requiredPermission: "pointage:valider_site",
+        roleIds: [],
+      },
+      {
+        key: "STEP_A",
+        label: "Contrôle",
+        mode: "UNIT",
+        requiredPermission: null,
+        roleIds: ["agro"],
+      },
+    ],
+    transitions: [],
+  },
+  draft: null,
+  problems: [],
+  anomalies: [],
+  sites: [],
+  categories: [],
+  roles: [
+    {
+      id: "chef",
+      name: "Chef de site",
+      activeUsers: 2,
+      canRead: true,
+      permissions: ["pointage:valider_site"],
+    },
+    { id: "agro", name: "Agronome", activeUsers: 0, canRead: true, permissions: [] },
+  ],
+  ...overrides,
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  api.overview.mockResolvedValue(processFixture());
   api.catalog.mockResolvedValue(resources);
   api.groups.mockResolvedValue(groups);
   api.roles.mockResolvedValue([roleFixture()]);
@@ -227,5 +289,50 @@ describe("page Rôles : brouillon et enregistrement groupé", () => {
       await screen.findByText(/Le serveur ne répond pas : vérifiez la connexion/),
     ).toBeInTheDocument();
     expect(screen.getByText("1 modification non enregistrée")).toBeInTheDocument();
+  });
+});
+
+describe("page Rôles : processus de validation publié", () => {
+  it("montre sous chaque étape les rôles autorisés, avant la grille", async () => {
+    renderPage();
+    const schema = await screen.findByRole("list", { name: "Schéma" });
+    expect(schema).toHaveTextContent("Validation site : Chef de site");
+    expect(schema).toHaveTextContent("Contrôle : Agronome (aucun compte)");
+    expect(schema.compareDocumentPosition(await mfaSwitch())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.getByText("Aucune anomalie.")).toBeInTheDocument();
+  });
+
+  it("liste les anomalies, qui restent visibles quand le schéma est masqué", async () => {
+    api.overview.mockResolvedValue(
+      processFixture({ anomalies: ["Aucun compte actif ne peut faire l'étape « Contrôle »."] }),
+    );
+    const user = renderPage();
+    const list = await screen.findByRole("list", { name: "Anomalies du processus" });
+    expect(list).toHaveTextContent("Aucun compte actif ne peut faire l'étape « Contrôle ».");
+
+    await user.click(screen.getByRole("button", { name: "Masquer le schéma" }));
+    expect(screen.queryByRole("list", { name: "Schéma" })).not.toBeInTheDocument();
+    expect(list).toBeInTheDocument();
+  });
+
+  it("recalcule le processus après un changement de droits", async () => {
+    const user = renderPage();
+    await user.click(await mfaSwitch());
+    await user.click(screen.getByRole("button", { name: /Enregistrer…/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(api.overview).toHaveBeenCalledTimes(2));
+  });
+
+  it("laisse la grille utilisable quand le processus ne se charge pas", async () => {
+    api.overview.mockRejectedValue(new Error("réseau"));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Impossible de charger le processus",
+    );
+    expect(await mfaSwitch()).toBeInTheDocument();
   });
 });

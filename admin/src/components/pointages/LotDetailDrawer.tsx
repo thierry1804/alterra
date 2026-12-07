@@ -27,11 +27,24 @@ import {
 } from "../ui/sheet";
 import { fetchAllCursorPages } from "../ui/data-table/fetchAllPages";
 import PointageHistory from "./PointageHistory";
+import StepActions from "./StepActions";
+
+export type DetailLot = Pick<
+  SynthesisRow,
+  "weekIso" | "siteId" | "siteName" | "subActivityId" | "activityLabel" | "categoryLabel" | "unit"
+>;
 
 interface LotDetailDrawerProps {
-  lot: SynthesisRow | null;
+  lot: DetailLot | null;
+  /** Étape sur laquelle l'écran travaille : ses pointages en attente portent les actions. */
+  stepKey: string;
+  /** Ne lister que les pointages en attente de cette étape. */
+  onlyAwaiting?: boolean;
+  canAct: boolean;
+  /** Nombre de pointages validables par lot. */
+  byLot: number;
   onClose: () => void;
-  onValidate: (lot: SynthesisRow) => void;
+  onValidate: () => void;
 }
 
 function technicalLabel(pointage: Pointage): {
@@ -44,19 +57,35 @@ function technicalLabel(pointage: Pointage): {
       variant: pointageStatusVariant(pointage.status),
     };
   }
+  if (pointage.currentStep) {
+    return { label: `Attend : ${pointage.currentStep.label}`, variant: "warning" };
+  }
   return pointage.technicalValidatedAt
     ? { label: "Validé technique", variant: "success" }
-    : { label: "À valider", variant: "warning" };
+    : { label: "Validations terminées", variant: "success" };
 }
 
-export default function LotDetailDrawer({ lot, onClose, onValidate }: LotDetailDrawerProps) {
+export default function LotDetailDrawer({
+  lot,
+  stepKey,
+  onlyAwaiting = false,
+  canAct,
+  byLot,
+  onClose,
+  onValidate,
+}: LotDetailDrawerProps) {
   const can = useCan();
   const canSeeAmounts = can("pointage:voir_montants");
-  const canValidate = can("pointage:valider_technique");
   const [historyId, setHistoryId] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["synthesis-detail", lot?.weekIso, lot?.siteId, lot?.subActivityId],
+    queryKey: [
+      "synthesis-detail",
+      lot?.weekIso,
+      lot?.siteId,
+      lot?.subActivityId,
+      onlyAwaiting ? stepKey : null,
+    ],
     enabled: lot !== null,
     queryFn: () =>
       fetchAllCursorPages<Pointage>((cursor) =>
@@ -67,6 +96,7 @@ export default function LotDetailDrawer({ lot, onClose, onValidate }: LotDetailD
               take: 100,
               siteId: lot!.siteId,
               subActivityId: lot!.subActivityId,
+              stepKey: onlyAwaiting ? stepKey : undefined,
               dateFrom: toDateInput(weekStart(lot!.weekIso)),
               dateTo: toDateInput(weekEnd(lot!.weekIso)),
               orderBy: "date",
@@ -78,11 +108,14 @@ export default function LotDetailDrawer({ lot, onClose, onValidate }: LotDetailD
   });
 
   const pointages = data ?? [];
-  const columns = canSeeAmounts ? 6 : 5;
+  const actionable = (pointage: Pointage) =>
+    canAct && pointage.status === "VALIDATED" && pointage.currentStep?.key === stepKey;
+  const showActions = pointages.some(actionable);
+  const columns = (canSeeAmounts ? 6 : 5) + (showActions ? 1 : 0);
 
   return (
     <Sheet open={lot !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="max-w-2xl">
+      <SheetContent className="max-w-3xl">
         <SheetHeader>
           <SheetTitle>Détail des pointages</SheetTitle>
           <SheetDescription>
@@ -101,6 +134,7 @@ export default function LotDetailDrawer({ lot, onClose, onValidate }: LotDetailD
                 {canSeeAmounts && <TableHead className="text-right">Montant</TableHead>}
                 <TableHead>Statut</TableHead>
                 <TableHead>Historique</TableHead>
+                {showActions && <TableHead className="text-right">Décision</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -158,6 +192,11 @@ export default function LotDetailDrawer({ lot, onClose, onValidate }: LotDetailD
                             {historyId === pointage.id ? "Masquer" : "Voir"}
                           </Button>
                         </TableCell>
+                        {showActions && (
+                          <TableCell>
+                            {actionable(pointage) && <StepActions pointage={pointage} />}
+                          </TableCell>
+                        )}
                       </TableRow>
                       {historyId === pointage.id && (
                         <TableRow className="hover:bg-transparent">
@@ -177,9 +216,9 @@ export default function LotDetailDrawer({ lot, onClose, onValidate }: LotDetailD
           <Button type="button" variant="outline" onClick={onClose}>
             Fermer
           </Button>
-          {canValidate && lot && lot.toValidate > 0 && (
-            <Button type="button" onClick={() => onValidate(lot)}>
-              Valider ({lot.toValidate})
+          {canAct && lot && byLot > 0 && (
+            <Button type="button" onClick={onValidate}>
+              Valider ({byLot})
             </Button>
           )}
         </SheetFooter>

@@ -58,6 +58,10 @@ const listPointagesQuery = z.object({
   dateTo: z.coerce.date().optional(),
   orderBy: z.enum(POINTAGE_SORT_FIELDS).optional(),
   dir: z.enum(["asc", "desc"]).optional(),
+  stepKey: z
+    .string()
+    .regex(/^[A-Z0-9_]{2,40}$/)
+    .optional(),
 });
 
 const WEEK_ISO_PATTERN = /^\d{4}-W\d{2}$/;
@@ -212,8 +216,7 @@ pointagesRouter.post(
   validate(technicalValidationSchema),
   async (req, res, next) => {
     try {
-      const result = await validateTechnical(req.body, {
-        userId: req.user!.sub,
+      const result = await validateTechnical(req.body, req.user!, {
         ip: req.ip,
         userAgent: req.headers["user-agent"],
       });

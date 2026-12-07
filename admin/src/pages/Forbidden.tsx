@@ -6,7 +6,7 @@ import { navItemsForUser } from "../lib/navigation";
 export default function Forbidden() {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
-  const home = navItemsForUser(user)[0];
+  const home = navItemsForUser(user)[0] ?? navItemsForUser(user, true)[0];
 
   // Hors de AppLayout (un utilisateur sans accès ne doit pas voir le menu) : pas de Topbar, donc pas
   // de bouton de déconnexion ailleurs. Un rôle sans accès au back-office (ex. chef d'équipe) rebondit sur cette

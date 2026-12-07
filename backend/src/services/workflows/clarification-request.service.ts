@@ -8,6 +8,7 @@ import {
   assertClarificationAnswerAllowed,
   assertClarificationCloseAllowed,
 } from "./workflow-state.js";
+import { initialState, loadProcess } from "../process/engine.js";
 
 export interface ListClarificationRequestsInput {
   status?: ClarificationStatus;
@@ -128,10 +129,20 @@ function createClarification(user: AuthUser, input: CreateClarificationRequestIn
       },
     });
 
-    await tx.pointage.update({
-      where: { id: input.pointageId },
+    // Un pointage en bordereau est figé : le renvoyer en précision le retirerait du paiement à la
+    // prochaine génération. La condition est portée par l'écriture, un bordereau généré entre-temps
+    // annule aussi la demande (transaction).
+    const { count } = await tx.pointage.updateMany({
+      where: { id: input.pointageId, bordereauId: null },
       data: { status: PointageStatus.NEEDS_CLARIFICATION },
     });
+    if (count === 0) {
+      throw new ApiError(
+        409,
+        "IN_BORDEREAU",
+        "Ce pointage est déjà dans un bordereau : aucune précision ne peut plus être demandée",
+      );
+    }
 
     return created;
   });
@@ -209,9 +220,17 @@ export async function closeClarificationRequest(user: AuthUser, id: string) {
     // Conditionné au statut encore NEEDS_CLARIFICATION : si le pointage a déjà été validé/rejeté
     // entre-temps (le CDS a traité la réponse avant de clôturer), la clôture ne doit pas écraser
     // ce traitement plus avancé en le faisant reculer silencieusement en PENDING.
+    // Retour en attente = première étape à (re)faire, y compris si la précision portait sur un
+    // pointage plus avancé dans le processus.
+    const process = await loadProcess(tx, request.pointage.processId);
     await tx.pointage.updateMany({
       where: { id: request.pointageId, status: PointageStatus.NEEDS_CLARIFICATION },
-      data: { status: PointageStatus.PENDING },
+      data: {
+        status: PointageStatus.PENDING,
+        technicalValidatedAt: null,
+        technicalValidatedById: null,
+        ...initialState(process),
+      },
     });
 
     return closed;

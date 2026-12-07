@@ -10,6 +10,7 @@ import { useAuth } from "../hooks/useAuth";
 import GroupSheet from "../components/access/GroupSheet";
 import GroupsTable from "../components/access/GroupsTable";
 import RoleSheet from "../components/access/RoleSheet";
+import ValidationProcessPanel from "../components/access/ValidationProcessPanel";
 import { copyGroupName } from "../lib/access-groups";
 import type { GroupFormValues, RoleFormValues } from "../lib/access-forms";
 import CompareRolesDialog from "../components/access/CompareRolesDialog";
@@ -87,6 +88,8 @@ export default function AccessRolesPage() {
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["access"] });
     void queryClient.invalidateQueries({ queryKey: ["users"] });
+    // Les rôles autorisés et les anomalies du processus suivent les droits.
+    void queryClient.invalidateQueries({ queryKey: ["process"] });
   }
 
   const saveGroup = useMutation({
@@ -288,6 +291,8 @@ export default function AccessRolesPage() {
         title="Rôles et groupes"
         description="Des groupes de permissions, assemblés en rôles : un utilisateur a un seul rôle."
       />
+
+      <ValidationProcessPanel />
 
       <Tabs defaultValue="roles">
         <TabsList>

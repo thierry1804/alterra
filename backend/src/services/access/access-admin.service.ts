@@ -358,6 +358,23 @@ export async function deleteRole(db: Db, actor: AuthUser, id: string) {
       userCount: before._count.users,
     });
   }
+  // Un rôle désigné par une étape encore en service ne peut pas disparaître : l'étape resterait sans
+  // personne pour la faire. Les brouillons et les versions soldées ne bloquent pas.
+  const stepsInUse = await db.processStep.count({
+    where: {
+      roles: { some: { roleId: id } },
+      process: {
+        OR: [{ status: "PUBLISHED" }, { pointages: { some: { currentStepId: { not: null } } } }],
+      },
+    },
+  });
+  if (stepsInUse > 0) {
+    throw new ApiError(
+      409,
+      "ROLE_IN_PROCESS",
+      "Ce rôle est désigné par une étape du processus de validation en service",
+    );
+  }
   await db.accessRole.delete({ where: { id } });
   return serializeRole(before);
 }

@@ -16,6 +16,8 @@ export interface SynthesisRow {
   pointages: number;
   pendingSite: number;
   toValidate: number;
+  /** Parmi `toValidate`, ceux dont l'étape se valide par lot. */
+  toValidateByLot: number;
   validatedTechnical: number;
   rejected: number;
 }

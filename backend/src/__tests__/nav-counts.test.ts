@@ -5,6 +5,7 @@ vi.mock("../lib/prisma.js", () => ({
     pointage: { count: vi.fn() },
     payment: { count: vi.fn() },
     bordereau: { count: vi.fn() },
+    processStep: { findMany: vi.fn() },
   },
 }));
 
@@ -34,10 +35,35 @@ describe("nav counts", () => {
   it("counts technical validations for a role without dashboard access", async () => {
     const counts = await getNavCounts(user(["pointage:valider_technique"]));
 
-    expect(counts).toEqual({ pointages: 0, technical: 3, payments: 0, bordereaux: 0, export: 0 });
+    expect(counts).toEqual({
+      pointages: 0,
+      technical: 3,
+      payments: 0,
+      bordereaux: 0,
+      export: 0,
+      steps: 0,
+      hasSteps: false,
+    });
     expect(prisma.pointage.count).toHaveBeenCalledTimes(1);
     expect(prisma.pointage.count).toHaveBeenCalledWith({
-      where: { status: "VALIDATED", technicalValidatedAt: null },
+      where: { status: "VALIDATED", currentStep: { key: "TECHNICAL" } },
+    });
+  });
+
+  it("counts the pointages waiting at a step assigned to the role", async () => {
+    vi.mocked(prisma.processStep.findMany).mockResolvedValue([{ id: "extra" }] as never);
+
+    const counts = await getNavCounts(
+      user(["pointage:lecture"], { roleId: "agro", scope: "SITE", siteId: "mine" }),
+    );
+
+    expect(counts).toMatchObject({ steps: 3, hasSteps: true });
+    expect(prisma.pointage.count).toHaveBeenCalledWith({
+      where: {
+        status: "VALIDATED",
+        currentStepId: { in: ["extra"] },
+        worker: { siteId: "mine" },
+      },
     });
   });
 

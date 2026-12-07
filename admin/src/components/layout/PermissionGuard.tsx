@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
-import { accessForPath, navItemsForUser } from "../../lib/navigation";
+import { accessForPath, homePath } from "../../lib/navigation";
 import { canAccess } from "../../lib/permissions";
 
 interface PermissionGuardProps {
@@ -18,8 +18,8 @@ export default function PermissionGuard({ path, children }: PermissionGuardProps
 
   const access = accessForPath(path);
   if (!access || !canAccess(user, access)) {
-    const fallback = path === "/" ? navItemsForUser(user)[0] : undefined;
-    return <Navigate to={fallback ? fallback.path : "/forbidden"} replace />;
+    const fallback = path === "/" ? homePath(user) : undefined;
+    return <Navigate to={fallback ?? "/forbidden"} replace />;
   }
 
   return children;

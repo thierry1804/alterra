@@ -1,6 +1,8 @@
 import { prisma } from "../../lib/prisma.js";
 import type { AuthUser } from "../access/auth-user.js";
 import { can } from "../../middleware/rbac.js";
+import { STEP_KEYS } from "../process/engine.js";
+import { assignedStepIds, awaitingStep } from "../process/step-access.js";
 
 export interface NavCounts {
   pointages: number;
@@ -8,9 +10,21 @@ export interface NavCounts {
   payments: number;
   bordereaux: number;
   export: number;
+  /** Pointages à une étape ajoutée confiée au rôle de l'utilisateur. */
+  steps: number;
+  /** Faux : le rôle n'a aucune étape ajoutée, le menu « Autres validations » reste masqué. */
+  hasSteps: boolean;
 }
 
-const NOTHING: NavCounts = { pointages: 0, technical: 0, payments: 0, bordereaux: 0, export: 0 };
+const NOTHING: NavCounts = {
+  pointages: 0,
+  technical: 0,
+  payments: 0,
+  bordereaux: 0,
+  export: 0,
+  steps: 0,
+  hasSteps: false,
+};
 
 /**
  * Ce qui attend un geste de cet utilisateur. Chaque compteur n'est calculé que si son rôle permet de
@@ -31,7 +45,7 @@ export async function getNavCounts(user: AuthUser, requestedSiteId?: string): Pr
     ),
     countWhen(can(user, "pointage:valider_technique"), () =>
       prisma.pointage.count({
-        where: { status: "VALIDATED", technicalValidatedAt: null, ...bySite },
+        where: { ...awaitingStep(STEP_KEYS.technical), ...bySite },
       }),
     ),
     countWhen(can(user, "paiement:lecture"), () =>
@@ -57,5 +71,20 @@ export async function getNavCounts(user: AuthUser, requestedSiteId?: string): Pr
     ),
   ]);
 
-  return { pointages, technical, payments, bordereaux: finance + dg, export: toExport };
+  const assigned = await assignedStepIds(user);
+  const steps = assigned.length
+    ? await prisma.pointage.count({
+        where: { status: "VALIDATED", currentStepId: { in: assigned }, ...bySite },
+      })
+    : 0;
+
+  return {
+    pointages,
+    technical,
+    payments,
+    bordereaux: finance + dg,
+    export: toExport,
+    steps,
+    hasSteps: assigned.length > 0,
+  };
 }

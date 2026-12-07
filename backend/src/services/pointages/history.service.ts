@@ -2,6 +2,8 @@ import { prisma } from "../../lib/prisma.js";
 import { basePrisma } from "../../lib/prisma-base.js";
 import { getIsoWeekString } from "../../lib/week-iso.js";
 import { ApiError } from "../../middleware/error-handler.js";
+import { STEP_KEYS } from "../process/engine.js";
+import { isBuiltinStep } from "../process/step-access.js";
 
 export type HistoryEventType =
   | "ENTERED"
@@ -15,6 +17,7 @@ export type HistoryEventType =
   | "CORRECTED"
   | "SITE_VALIDATED"
   | "TECHNICAL_VALIDATED"
+  | "STEP_VALIDATED"
   | "BORDEREAU_GENERATED"
   | "BORDEREAU_RETURNED"
   | "FINANCE_VALIDATED"
@@ -27,7 +30,7 @@ export interface HistoryEvent {
   actor: { firstName: string; lastName: string } | null;
   /** Motif, question ou réponse saisi par l'auteur. */
   comment?: string;
-  /** Précision calculée : résultat biométrique, numéro de bordereau, champs modifiés. */
+  /** Précision calculée : résultat biométrique, étape, numéro de bordereau, champs modifiés. */
   detail?: string;
 }
 
@@ -134,7 +137,11 @@ export async function getPointageHistory(id: string): Promise<{ events: HistoryE
   // Lecture soumise à la portée de l'utilisateur : un pointage hors périmètre reste introuvable.
   const pointage = await prisma.pointage.findUnique({
     where: { id },
-    include: { clarifications: true, bordereau: true },
+    include: {
+      clarifications: true,
+      bordereau: true,
+      stepDecisions: { include: { step: { select: { key: true, label: true } } } },
+    },
   });
   if (!pointage) throw new ApiError(404, "NOT_FOUND", "Pointage introuvable");
 
@@ -220,6 +227,31 @@ export async function getPointageHistory(id: string): Promise<{ events: HistoryE
       at: pointage.technicalValidatedAt,
       actorId: pointage.technicalValidatedById,
     });
+  }
+
+  // Les étapes ajoutées ne laissent pas de champ sur le pointage : leurs approbations viennent des
+  // décisions. Site et technique sont déjà lues ci-dessus.
+  const decisions = pointage.stepDecisions ?? [];
+  for (const decision of decisions) {
+    if (decision.decision !== "APPROVED" || isBuiltinStep(decision.step.key)) continue;
+    events.push({
+      type: "STEP_VALIDATED",
+      at: decision.decidedAt,
+      actorId: decision.userId,
+      detail: decision.step.label,
+    });
+  }
+  // Un rejet venu d'après la validation site précise l'étape qui l'a prononcé.
+  for (const decision of decisions) {
+    if (decision.decision !== "REJECTED" || decision.step.key === STEP_KEYS.site) continue;
+    const rejection = events.find(
+      (event) =>
+        event.type === "REJECTED" &&
+        !event.detail &&
+        event.actorId === decision.userId &&
+        Math.abs(event.at.getTime() - decision.decidedAt.getTime()) < 60_000,
+    );
+    if (rejection) rejection.detail = decision.step.label;
   }
 
   const slip = pointage.bordereau;
